@@ -1,7 +1,7 @@
 namespace ichor
 
 priv fn wrong(text: str) -> str {
-    let _ = read_message(text) catch { Wrong { why } => return why }
+    let _ = read_message(text) catch { Unreadable { why } => return why }
     ""
 }
 

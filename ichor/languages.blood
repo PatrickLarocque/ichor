@@ -1,15 +1,12 @@
-/// What Unicode's CLDR says of whole numbers in each language.
 namespace ichor
 
 @derive(Copy, Eq)
 priv enum Category { Zero, One, Two, Few, Many, Other }
 
-/// The languages that choose the plural of a whole number alike, by the name of one.
 @derive(Copy, Eq, std.Name)
-priv enum Family { Japanese, English, Spanish, French, Hindi, Russian, Croatian, Polish, Czech, Slovenian, Lithuanian, Latvian, Romanian, Hebrew, Arabic, Irish, Welsh, Icelandic, Filipino }
+pub enum Family { Japanese, English, Spanish, French, Hindi, Russian, Croatian, Polish, Czech, Slovenian, Lithuanian, Latvian, Romanian, Hebrew, Arabic, Irish, Welsh, Icelandic, Filipino }
 
-/// How a language counts. `lone` is whether it parts the thousands of four digits, and `pairs` whether it goes on by two.
-priv struct Numerals { family: Family, separator: str, lone: bool, pairs: bool }
+pub struct Numerals { family: Family, separator: str, separates_four_digits: bool = true }
 
 priv fn numerals_of(tag: str) -> Option<Numerals> {
     let (family, separator): (Family, str) = match tag {
@@ -38,41 +35,22 @@ priv fn numerals_of(tag: str) -> Option<Numerals> {
         "cy" => (.Welsh, ",")
         "is" => (.Icelandic, ".")
         "fil" => (.Filipino, ",")
-        _ => {
-            let wider = tag.split_once("_") ?? return .None
-            return numerals_of(wider.before)
-        }
+        _ => return numerals_of((tag.split_once("_") ?? return .None).before)
     }
-    let lone = match tag { "bg" | "es" | "et" | "hu" | "it" | "lv" | "pl" | "pt_pt" | "sl" => false, _ => true }
-    .Some(Numerals { pairs: family == .Hindi, family, separator, lone })
+    let separates_four_digits = match tag { "bg" | "es" | "et" | "hu" | "it" | "lv" | "pl" | "pt_pt" | "sl" => false, _ => true }
+    .Some(Numerals { family, separator, separates_four_digits })
 }
 
-/// The plurals a whole number can have.
-priv fn categories(family: Family) -> str {
-    match family {
-        .Japanese => "other"
-        .English | .Hindi | .Icelandic | .Filipino => "one other"
-        .Spanish | .French => "one many other"
-        .Croatian | .Romanian | .Czech | .Lithuanian => "one few other"
-        .Russian | .Polish => "one few many other"
-        .Slovenian => "one two few other"
-        .Latvian => "zero one other"
-        .Hebrew => "one two other"
-        .Irish => "one two few many other"
-        .Arabic | .Welsh => "zero one two few many other"
-    }
-}
-
-/// Which plural a language says of `n`.
-priv fn plural(family: Family, number: i64) -> Category {
+priv fn plural_category(family: Family, number: i64) -> Category {
     let n = number.abs()
     let (tens, hundreds) = (n % 10, n % 100)
     let teens = hundreds >= 11 && hundreds <= 14
+    let millions = n != 0 && n % 1_000_000 == 0
     match family {
         .Japanese => .Other
         .English => if n == 1 { .One } else { .Other }
-        .Spanish => if n == 1 { .One } else if is_millions(n) { .Many } else { .Other }
-        .French => if n < 2 { .One } else if is_millions(n) { .Many } else { .Other }
+        .Spanish => if n == 1 { .One } else if millions { .Many } else { .Other }
+        .French => if n < 2 { .One } else if millions { .Many } else { .Other }
         .Hindi => if n < 2 { .One } else { .Other }
         .Russian => if tens == 1 && !teens { .One } else if tens >= 2 && tens <= 4 && !teens { .Few } else { .Many }
         .Croatian => if tens == 1 && !teens { .One } else if tens >= 2 && tens <= 4 && !teens { .Few } else { .Other }
@@ -91,17 +69,25 @@ priv fn plural(family: Family, number: i64) -> Category {
     }
 }
 
-priv fn is_millions(n: i64) -> bool { n != 0 && n % 1_000_000 == 0 }
+priv fn has_category(family: Family, category: Category) -> bool {
+    for number in 0i64..200 { if plural_category(family, number) == category { return true } }
+    plural_category(family, 1_000_000) == category
+}
 
-/// Adds a whole number to `out`, its thousands parted as `Numerals` says.
-priv fn push_integer(mut out: str, n: i64, separator: str, lone: bool, pairs: bool) {
-    let digits = "${n.abs()}"
-    let len = digits.len()
-    if n < 0 { out.push("-") }
-    for at in 0..len {
-        let left = len - at
-        let parts = if pairs { left == 3 || left > 3 && left % 2 == 1 } else { left % 3 == 0 }
-        if at > 0 && parts && (lone || len > 4) { out.push(separator) }
-        out.push(digits[at..at + 1])
+priv fn push_integer(mut written: str, number: i64, numerals: Numerals) {
+    let n = number.abs()
+    let group = if numerals.family == .Hindi { 100 } else { 1000 }
+    let scale = 1i64
+    if n >= 10_000 || n >= 1000 && numerals.separates_four_digits {
+        scale = 1000
+        while n / scale >= group { scale *= group }
+    }
+    if number < 0 { written.push("-") }
+    written.push_u64((n / scale).to_u64())
+    while scale > 1 {
+        let size = if scale == 1000 { 1000 } else { group }
+        scale /= size
+        written.push(numerals.separator)
+        written.push_u64_pad_start((n / scale % size).to_u64(), if size == 100 { 2 } else { 3 }, std.text.Char('0'))
     }
 }

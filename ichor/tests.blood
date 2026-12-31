@@ -1,6 +1,6 @@
 namespace ichor
 
-@derive(Language, std.Copy, std.Eq)
+@derive(Language, std.Copy, std.Eq, std.Json)
 priv enum Lang { Fr, En, Ru }
 
 @derive(std.Copy)
@@ -10,8 +10,8 @@ priv enum Status { Open, Closed, PaidOut }
 priv struct Cents { n: i64 }
 
 impl Localize<Lang> for Cents {
-    fn localize(value: Self, lang: Lang, mut out: str) {
-        match lang { .En => out.push("$$${value.n / 100}"), _ => out.push("${value.n / 100} $$") }
+    fn localize(value: Self, lang: Lang) -> str {
+        match lang { .En => "$$${value.n / 100}", _ => "${value.n / 100} $$" }
     }
 }
 
@@ -53,21 +53,29 @@ priv struct Cart {
     "#
 }
 
-test "a message is said in the language of the page" {
-    provide { Lang.Page(.Fr) } {
-        assert Cart.t(.Title) == "Panier"
-        assert Cart.t(.Hello("Ada")) == "Bonjour Ada !"
-        assert Cart.t(.Due { owed: Cents { n: 500 } }) == "5 $$ à payer"
-        assert Cart.t(.State { status: .PaidOut }) == "Réglé"
-    }
-    provide { Lang.Page(.En) } {
-        assert Cart.t(.Hello("Ada")) == "Hello Ada!"
-        assert Cart.t(.State(.PaidOut)) == "Done"
-    }
-    assert Cart.Message.Title.text(.Ru) == "Корзина"
+@derive impl std.Json for Cart.Texts;
+
+test "a message is said in the language of its texts" {
+    let french = Cart.texts(.Fr)
+    assert french.t(.Title) == "Panier"
+    assert french.t(.Hello("Ada")) == "Bonjour Ada !"
+    assert french.t(.Due { owed: Cents { n: 500 } }) == "5 $$ à payer"
+    assert french.t(.State { status: .PaidOut }) == "Réglé"
+    let english = Cart.texts(.En)
+    assert english.t(.Hello("Ada")) == "Hello Ada!"
+    assert english.t(.State(.PaidOut)) == "Done"
+    assert Cart.texts(.Ru).t(.Title) == "Корзина"
+}
+
+test "the texts of one language can be sent and read back" {
+    let sent = std.json.encode(Cart.texts(.Ru))
+    assert !sent.contains("Panier")
+    let received: Cart.Texts = std.json.decode(sent)?
+    assert received.t(.Items { count: 3 }) == "3 товара"
 }
 
 test "a number chooses its plural" {
+    let (french, english, russian) = (Cart.texts(.Fr), Cart.texts(.En), Cart.texts(.Ru))
     for (count, fr, en, ru) in [
         (0i64, "Rien", "Nothing", "0 товаров")
         (1, "1 article", "1 item", "1 товар")
@@ -75,9 +83,8 @@ test "a number chooses its plural" {
         (1234, "1\u{202f}234 articles", "1,234 items", "1\u{a0}234 товара")
         (-1234567, "-1\u{202f}234\u{202f}567 articles", "-1,234,567 items", "-1\u{a0}234\u{a0}567 товаров")
     ] {
-        let items = Cart.Message.Items { count }
-        assert items.text(.Fr) == fr
-        assert items.text(.En) == en
-        assert items.text(.Ru) == ru
+        assert french.t(.Items { count }) == fr
+        assert english.t(.Items { count }) == en
+        assert russian.t(.Items { count }) == ru
     }
 }

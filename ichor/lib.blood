@@ -1,27 +1,39 @@
-/// Translations that Blood checks. `@derive(Messages)` reads the messages of a page while Blood compiles, so a page
-/// asks for one by name, with typed values, and nothing is parsed when it runs.
 namespace ichor
 
-/// How a type of yours reads in a language, `{$price}` for a `Price`. `L` is your enum of languages.
-pub trait Localize<L> {
-    fn localize(value: Self, lang: L, mut out: str)
+pub trait Localize<Lang> {
+    fn localize(value: Self, lang: Lang) -> str
 }
 
-/// The language of the page being written. `@derive(Language)` gives your enum a layer for it.
-pub shareable service Page {
-    fn index() -> u64
+@deriver(derive_language, uses: [Family, Numerals])
+pub trait Language {
+    fn numerals(lang: Self) -> Numerals
 }
 
-/// For an enum with a variant per language: writes the layer `{T}.Page(lang)`.
-@deriver(derive_language, uses: [Page], outputs: ["layer {T}.Page"])
-pub trait Language {}
-
-/// For a struct with `lang`, your enum of languages, and a text of messages for each of them. Any other field is the
-/// type of the value it names. Writes `{T}.Message`, a variant per message, `{T}.Message.text(lang)`, and `{T}.t(message)`,
-/// in the language of the page.
 @deriver(
     derive_messages,
-    uses: [Page, Family, Category],
-    outputs: ["enum {T}.Message", "fn {T}.Message.text", "fn {T}.t"],
+    uses: [Category, Shown, Vec],
+    outputs: ["enum {T}.Message", "struct {T}.Texts", "fn {T}.Texts.t", "fn {T}.texts"],
 )
 pub trait Messages {}
+
+priv const FIRST_VALUE_MARK: u8 = 14
+priv const VALUE_MARKS: u64 = 18
+
+priv fn value_mark(position: u64) -> str { std.text.from_scalar(FIRST_VALUE_MARK.to_u32() + position.to_u32()) }
+
+@derive(Copy)
+priv enum Shown { Words(view str), Integer(i64) }
+
+priv fn fill<Lang: Language>(lines: [str], first: u64, count: u64, shown: [Shown], length: u64, lang: Lang) -> str {
+    let filled = std.text.with_capacity(length)
+    for piece in lines[first..first + count] {
+        if piece.is_empty() { continue }
+        let position = piece.byte(0).wrapping_sub(FIRST_VALUE_MARK).to_u64()
+        if position >= shown.len() { filled.push(piece); continue }
+        match shown[position] { .Words(words) => filled.push(words), .Integer(number) => push_integer(mut filled, number, lang.numerals()) }
+    }
+    filled
+}
+
+priv fn localized<Lang, T: Localize<Lang>>(value: T, lang: Lang) -> str { value.localize(lang) }
+priv fn is_category<Lang: Language>(number: i64, lang: Lang, category: Category) -> bool { plural_category(lang.numerals().family, number) == category }

@@ -1,12 +1,12 @@
 #!/bin/sh
-# Breaks the example in each way Ichor should catch, and checks what Blood says of it.
 cd "$(dirname "$0")" || exit 1
 failed=0
-refuses() { # what Blood should say, the file, and the change that breaks it
+refuses() {
+  expected=$1 file=$2 change=$3
   copy=$(mktemp -d)
   cp -R workspace.blood ichor example "$copy"
-  perl -0pi -e "$3" "$copy/example/$2"
-  if (cd "$copy/example" && blood check --all-errors 2>&1) | grep -qF -- "$1"; then echo "ok: $1"; else echo "NOT SAID: $1"; failed=1; fi
+  perl -0pi -e "$change" "$copy/example/$file"
+  if (cd "$copy/example" && blood check --all-errors 2>&1) | grep -qF -- "$expected"; then echo "ok: $expected"; else echo "NOT SAID: $expected"; failed=1; fi
   rm -r "$copy"
 }
 refuses '`en` does not have `title`' cart.blood 's/        title = Cart\n//'
@@ -22,5 +22,4 @@ refuses 'no message takes this value' order.blood 's/lang: Lang/lang: Lang\n    
 refuses 'no impl of `ichor.Localize` for `example.Cents`' shop.blood 's/impl ichor.*\n\}\n//s'
 refuses 'expected `i64`, found `example.Cents`' main.blood 's/Items \{ count \}/Items { count: total }/'
 refuses 'no variant `Titel`' main.blood 's/\.Title/.Titel/'
-refuses 'this call needs `ichor.Page`' main.blood 's/ needs \{ ichor.Page \}//'
 exit $failed

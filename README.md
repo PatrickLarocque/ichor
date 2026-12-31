@@ -4,7 +4,8 @@ Translations for [Blood](https://github.com/anomalyco/blood) that the compiler c
 blood.
 
 You write each page's messages as plain text, one text per language. While Blood compiles, Ichor reads them and writes an
-enum and a function. Nothing is parsed when the program runs.
+enum of them, and a function that gives the texts of one language. Nothing is parsed when the program runs, and a browser
+needs only the language its reader chose.
 
 ```blood
 @derive(ichor.Messages)
@@ -31,10 +32,10 @@ pub struct Cart {
 ```
 
 ```blood
-Cart.t(.Title)            // in the language of the page
-Cart.t(.Items { count })  // count: i64
-Cart.t(.Pay { total })    // total: Cents
-Cart.Message.Title.text(.En)
+let cart = Cart.texts(.Fr)
+cart.t(.Title)
+cart.t(.Items { count })  // count: i64
+cart.t(.Pay { total })    // total: Cents
 ```
 
 ## Set it up
@@ -50,17 +51,30 @@ Then, once in your app:
 ```blood
 @derive(ichor.Language, Copy, Eq)
 pub enum Lang { Fr, En }
-
-provide { Lang.Page(.Fr) } { draw_page() }   // a function that calls `t` says `needs { ichor.Page }`
 ```
 
 A type of yours says how it reads, and any message can then take it:
 
 ```blood
 impl ichor.Localize<Lang> for Cents {
-    fn localize(value: Self, lang: Lang, mut out: str) { out.push(...) }
+    fn localize(value: Self, lang: Lang) -> str { ... }
 }
 ```
+
+## One language at a time
+
+`Cart.texts(.Fr)` is plain data: a `Cart.Texts` with the lines of one language and nothing of the others. Give it JSON,
+and a server can send it to the browser:
+
+```blood
+@derive impl std.Json for Cart.Texts;   // your `Lang` derives `std.Json` too
+
+std.json.encode(Cart.texts(lang))
+```
+
+A browser that only calls `t` on the texts it received has no language compiled into it. To change language, fetch the
+other `Cart.Texts` and draw the page with it. Send texts only to a browser built from the same source, because the lines
+are found by position.
 
 ## Messages
 
@@ -126,7 +140,7 @@ cd example && blood run
 `icu_tests.blood` compares plurals and thousands with ICU 78, for 47 languages. Negative numbers get a plain `-`, where
 a few languages have a sign of their own.
 
-A struct holds about a thousand messages in two languages before it meets the compiler's limit. Make one per page, which
+A struct holds about 800 messages in two languages before it meets the compiler's limit. Make one per page, which
 also compiles faster.
 
 ## Thanks

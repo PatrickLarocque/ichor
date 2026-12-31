@@ -1,4 +1,3 @@
-/// Puts `.msg` files where Blood can read them. It goes away once a struct's default can be the text of a file.
 Package {
     name: "msg"
     version: "0.1.0"

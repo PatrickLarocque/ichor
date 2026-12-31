@@ -1,0 +1,329 @@
+namespace ichor
+
+priv struct Translation { field: str, tag: str, variant: str, family: Family, entries: Vec<Entry> }
+
+@derive(Copy)
+priv enum Kind { Text, Integer, Own(std.meta.Ty) }
+
+priv struct TypedValue { name: str, kind: Kind }
+
+priv struct Choice { value: str, kind: Kind, keys: Vec<str> }
+
+priv struct Row { fields: Vec<std.meta.Field>, said: std.meta.Expr, lines: Vec<Vec<str>> }
+
+priv fn refuse(field: str, reason: str) -> std.meta.Refused { std.meta.Refused { field: field.clone(), reason: reason.clone() } }
+
+priv fn snake_case(name: str) -> str { std.text.camel_case(name, '_') }
+
+priv fn definition_of(schema: std.meta.Schema, ty: std.meta.Ty) -> std.meta.Def {
+    if std.meta.ty_node(schema, ty) is .Named { def, .. } { def } else { schema.target }
+}
+
+priv fn plain_variants(schema: std.meta.Schema, definition: std.meta.Def) -> Option<Vec<str>> {
+    let std.meta.DefShape.Enum { variants, .. } = std.meta.def_info(schema, definition).shape else { return .None }
+    if variants.any({ variant => !variant.fields.is_empty() }) { .None } else { .Some([variant.name.clone() for variant in variants]) }
+}
+
+priv fn default_text(field: std.meta.Field) -> Option<str> {
+    if field.default is .Literal { value: std.meta.Literal.Str { value } } { .Some(value.clone()) } else { .None }
+}
+
+priv fn text_fields(schema: std.meta.Schema, field: std.meta.Field) -> Vec<std.meta.Field> {
+    if default_text(field).is_some() { return [field.clone()] }
+    let std.meta.DefShape.Struct { fields, .. } = std.meta.def_info(schema, definition_of(schema, field.ty)).shape else { return [] }
+    if fields.any({ inner => default_text(inner).is_none() }) { [] } else { fields.clone() }
+}
+
+priv fn typed_values(schema: std.meta.Schema) -> Vec<TypedValue> {
+    [TypedValue { name: field.name.clone(), kind: if std.meta.ty_node(schema, field.ty) is .Scalar { kind: .I64 } { .Integer } else { .Own(field.ty) } }
+        for field in schema.fields() if field.name != "lang" && text_fields(schema, field).is_empty()]
+}
+
+priv fn read_translations(schema: std.meta.Schema, languages: Vec<str>) -> Vec<Translation> fails { std.meta.Refused } {
+    let translations: Vec<Translation> = []
+    for field in schema.fields() {
+        for text in text_fields(schema, field) {
+            let tag = text.name.clone()
+            let variant = languages.find({ language => snake_case(language) == tag }) ?? fail refuse(field.name, "`$tag` is not one of the languages of `lang`")
+            let numerals = numerals_of(tag) ?? fail refuse(field.name, "how `$tag` writes numbers is not known: add it to `numerals_of` in Ichor")
+            let entries = read_entries(default_text(text) ?? "") catch { Unreadable { why } => fail refuse(field.name, "`$tag`: $why") }
+            entries.sort_by_key({ entry => entry.variant.clone() })
+            translations.push(Translation { field: field.name.clone(), tag, variant, family: numerals.family, entries })
+        }
+    }
+    [translations.find({ one => one.variant == language }) ?? fail refuse("", "`${snake_case(language)}` has no messages") for language in languages]
+}
+
+priv fn check_same_entries(translations: Vec<Translation>) fails { std.meta.Refused } {
+    let names = [[entry.variant.clone() for entry in translation.entries] for translation in translations]
+    for own in 0..names.len() {
+        let Translation { field, tag, entries, .. } = translations[own]
+        for at in 1..entries.len() {
+            if names[own][at] == names[own][at - 1] { fail refuse(field, "`${entries[at].key}` is in `$tag` twice") }
+        }
+        for other in 0..names.len() {
+            if names[own] == names[other] { continue }
+            let missing = ["`${entry.key}`" for entry in translations[other].entries if !names[own].contains(entry.variant)]
+            if !missing.is_empty() { fail refuse(field, "`$tag` does not have ${std.text.join(missing, ", ")}") }
+        }
+    }
+}
+
+priv fn kind_of(value: Value, typed: Vec<TypedValue>) -> Kind fails { Unreadable } {
+    if typed.find({ one => one.name == value.name }) is .Some(found) {
+        if !value.function.is_empty() { fail Unreadable { why: "`${value.name}` has a type already, so leave out `:${value.function}`" } }
+        return found.kind
+    }
+    match value.function {
+        "" | "string" => .Text
+        "integer" => .Integer
+        _ => fail Unreadable { why: "`:${value.function}` is not supported: give `${value.name}` a type, with a field of that name" }
+    }
+}
+
+priv fn category_of(key: str) -> Option<Category> {
+    match key { "zero" => .Some(.Zero), "one" => .Some(.One), "two" => .Some(.Two), "few" => .Some(.Few), "many" => .Some(.Many), "other" => .Some(.Other), _ => .None }
+}
+
+priv fn keys_of(message: Message, value: str) -> Vec<str> {
+    let at = message.selectors.find_index({ selector => selector == value }) ?? return []
+    [form.keys[at].clone() for form in message.forms if form.keys[at] != "*"]
+}
+
+priv fn check_keys(schema: std.meta.Schema, message: Message, value: str, kind: Kind, family: Family) fails { Unreadable } {
+    match kind {
+        .Text => fail Unreadable { why: "`.match` cannot choose by `$value`, which is a `str`: make it `:integer`, or give it an enum" }
+        .Integer => for key in keys_of(message, value) {
+            if category_of(key) is .Some(category) {
+                if !has_category(family, category) { fail Unreadable { why: "this language has no `$key`" } }
+            } else {
+                let _ = std.num.parse_u64(key) catch { _ => fail Unreadable { why: "`$key` is neither a number nor a plural" } }
+            }
+        }
+        .Own(ty) => {
+            let variants = plain_variants(schema, definition_of(schema, ty)) ?? fail Unreadable { why: "`.match` cannot choose by `$value`: its type is not an enum of plain variants" }
+            for key in keys_of(message, value) { if !variants.contains(variant_name(key)) { fail Unreadable { why: "`$value` is never `$key`" } } }
+        }
+    }
+}
+
+priv fn in_every_language(messages: Vec<Message>, translations: Vec<Translation>, kinds: Vec<Vec<Kind>>, key: str) fails { std.meta.Refused } {
+    for own in 0..messages.len() {
+        for at in 0..messages[own].values.len() {
+            let name = messages[own].values[at].name.clone()
+            for other in 0..messages.len() {
+                let (own_tag, other_tag) = (translations[own].tag.clone(), translations[other].tag.clone())
+                let same = messages[other].values.find_index({ value => value.name == name }) ?? fail refuse(translations[other].field, "`$key` takes `$name` in `$own_tag` and not in `$other_tag`")
+                if (kinds[own][at] is .Text) != (kinds[other][same] is .Text) { fail refuse(translations[other].field, "`$key` takes `$name` as a number in one language only: write `:integer` in both") }
+            }
+        }
+    }
+}
+
+priv fn choice_keys(schema: std.meta.Schema, messages: Vec<Message>, value: str, kind: Kind) -> Vec<str> {
+    if kind is .Own(ty) { return [snake_case(variant) for variant in plain_variants(schema, definition_of(schema, ty)) ?? []] }
+    let keys: Vec<str> = []
+    for message in messages { for key in keys_of(message, value) { if !keys.contains(key) { keys.push(key.clone()) } } }
+    keys.sort_by_key({ key => category_of(key).is_some() })
+    keys.push("*")
+    keys
+}
+
+priv fn key_fits(own: str, key: str, family: Family) -> bool {
+    if own == "*" || variant_name(own) == variant_name(key) { return true }
+    let number = std.num.parse_i64(key) ?? return false
+    category_of(own) == .Some(plural_category(family, number))
+}
+
+priv fn most_exact_first(form: Form) -> u64 {
+    form.keys.fold(0, { rank, key => rank * 3 + if key == "*" { 2 } else if category_of(key).is_some() { 1 } else { 0 } })
+}
+
+priv fn chosen_pieces(message: Message, choices: Vec<Choice>, keys: Vec<str>, family: Family) -> Vec<Piece> fails { Unreadable } {
+    let chosen = [keys[choices.find_index({ choice => choice.value == selector }) ?? 0].clone() for selector in message.selectors]
+    for form in message.forms {
+        if [at for at in 0..chosen.len() if !key_fits(form.keys[at], chosen[at], family)].is_empty() { return form.pieces.clone() }
+    }
+    fail Unreadable { why: "nothing is said when it is `${std.text.join(keys, " ")}`" }
+}
+
+priv fn choice_position(mut b: std.meta.Builder, schema: std.meta.Schema, choice: Choice, lang: std.meta.Expr) -> std.meta.Expr fails { std.meta.Refused } {
+    let value = std.meta.local(mut b, "of_${choice.value}")
+    if choice.kind is .Own(ty) {
+        let arms: Vec<std.meta.MatchArm> = []
+        for at in 0..choice.keys.len() {
+            let variant = std.meta.variant_bind_pat(mut b, definition_of(schema, ty), variant_name(choice.keys[at]), "", [])
+            arms.push(std.meta.arm(mut b, variant, quote { $at }))
+        }
+        return quote { match $value { ..$arms } }
+    }
+    let last = choice.keys.len() - 1
+    let position = quote { $last }
+    for back in 1..choice.keys.len() {
+        let at = last - back
+        let key = choice.keys[at].clone()
+        let is_chosen = if category_of(key).is_some() {
+            let category = std.meta.enum_unit(mut b, std.meta.declared_use(schema, "ichor.Category")?, variant_name(key))
+            quote { is_category($value, $lang, $category) }
+        } else {
+            let number = std.meta.uint_lit(mut b, std.num.parse_u64(key) ?? 0)
+            quote { $value == $number }
+        }
+        position = quote { if $is_chosen { $at } else { $position } }
+    }
+    position
+}
+
+priv fn write_row(mut b: std.meta.Builder, schema: std.meta.Schema, translations: Vec<Translation>, typed: Vec<TypedValue>, entry: u64, first_line: u64) -> Row fails { std.meta.Refused } {
+    let key = translations[0].entries[entry].key.clone()
+    let messages: Vec<Message> = []
+    let kinds: Vec<Vec<Kind>> = []
+    for translation in translations {
+        try {
+            let message = read_message(translation.entries[entry].text)?
+            let own = [kind_of(value, typed)? for value in message.values]
+            for value in message.selectors {
+                check_keys(schema, message, value, own[message.values.find_index({ one => one.name == value }) ?? 0], translation.family)?
+            }
+            message.forms.sort_by_key(most_exact_first)
+            messages.push(message)
+            kinds.push(own)
+        } catch { Unreadable { why } => fail refuse(translation.field, "`$key` in `${translation.tag}`: $why") }
+    }
+    in_every_language(messages, translations, kinds, key)?
+
+    let values = messages[0].values.clone()
+    let choices: Vec<Choice> = []
+    let shown: Vec<str> = []
+    let written: Vec<std.meta.Expr> = []
+    let fields: Vec<std.meta.Field> = []
+    let texts = std.meta.param(mut b, 0)
+    let lang = quote { $texts.lang }
+    let shown_enum = std.meta.declared_use(schema, "ichor.Shown")?
+    for at in 0..values.len() {
+        let Value { name, .. } = values[at]
+        let kind = kinds[0][at]
+        let ty = match kind { .Text => std.meta.push_ty(mut b, .Str), .Integer => std.meta.push_ty(mut b, .Scalar { kind: .I64 }), .Own(ty) => ty }
+        fields.push(std.meta.Field { name: name.clone(), ty, born: name.clone(), attrs: [], refined: .None })
+        if messages.any({ message => message.selectors.contains(name) }) {
+            choices.push(Choice { value: name.clone(), kind, keys: choice_keys(schema, messages, name, kind) })
+        }
+        if messages.any({ message => message.forms.any({ form => form.pieces.any({ piece => piece is .Value(one) && one == name }) }) }) {
+            let value = std.meta.local(mut b, "of_$name")
+            shown.push(name.clone())
+            written.push(match kind { .Text => quote { $(shown_enum).Words($value) }, .Integer => quote { $(shown_enum).Integer($value) }, .Own(_) => quote { $(shown_enum).Words(localized($value, $lang)) } })
+        }
+    }
+    if shown.len() > VALUE_MARKS { fail refuse("", "`$key` shows more than $VALUE_MARKS values") }
+
+    let combinations: Vec<Vec<str>> = [[]]
+    for choice in choices {
+        let longer: Vec<Vec<str>> = []
+        for keys in combinations {
+            for key in choice.keys { longer.push(keys.clone()); longer[longer.len() - 1].push(key.clone()) }
+        }
+        combinations = longer
+    }
+    let forms: Vec<Vec<Vec<str>>> = []
+    let (width, length) = (1u64, 0u64)
+    for own in 0..translations.len() {
+        let Translation { field, tag, family, .. } = translations[own]
+        let of_language: Vec<Vec<str>> = []
+        for keys in combinations {
+            let pieces = chosen_pieces(messages[own], choices, keys, family) catch { Unreadable { why } => fail refuse(field, "`$key` in `$tag`: $why") }
+            let marked = [match piece { .Words(words) => words.clone(), .Value(name) => value_mark(shown.find_index({ one => one == name }) ?? 0) } for piece in pieces]
+            width = std.num.max(width, marked.len())
+            length = std.num.max(length, marked.fold(0, { sum, piece => sum + std.num.max(piece.len(), 16) }))
+            of_language.push(marked)
+        }
+        forms.push(of_language)
+    }
+    let lines: Vec<Vec<str>> = [[] for _ in translations]
+    for own in 0..forms.len() {
+        for form in forms[own] { for at in 0..width { lines[own].push(form.get_cloned(at) ?? "") } }
+    }
+
+    let position = quote { 0 }
+    for choice in choices {
+        let count = choice.keys.len()
+        let own = choice_position(mut b, schema, choice, lang)?
+        position = quote { $position * $count + $own }
+    }
+    let line = if choices.is_empty() { quote { $first_line } } else { quote { $first_line + ($position) * $width } }
+    let said = if shown.is_empty() { quote { $texts.lines[$line].clone() } } else { quote { fill($texts.lines, $line, $width, [..$written], $length, $lang) } }
+    Row { fields, said, lines }
+}
+
+@budget(max_steps: 1000000)
+priv fn derive_language(schema: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let b = std.meta.builder(schema)
+    let lang = std.meta.param(mut b, 0)
+    let numerals_struct = std.meta.declared_use(schema, "ichor.Numerals")?
+    let family_enum = std.meta.declared_use(schema, "ichor.Family")?
+    let arms: Vec<std.meta.MatchArm> = []
+    for language in plain_variants(schema, schema.target) ?? fail refuse("", "`Language` is for an enum with a variant per language") {
+        let Numerals { family, separator, separates_four_digits } = numerals_of(snake_case(language)) ?? fail refuse("", "how `$language` writes numbers is not known: add it to `numerals_of` in Ichor")
+        let family_name = std.meta.enum_unit(mut b, family_enum, variant_name(family.name()))
+        let variant = std.meta.variant_bind_pat(mut b, schema.target, language, "", [])
+        arms.push(std.meta.arm(mut b, variant, quote { $numerals_struct { family: $family_name, separator: $separator, separates_four_digits: $separates_four_digits } }))
+    }
+    std.meta.emit_one(b, "numerals", .Default, quote { match $lang { ..$arms } })
+}
+
+@budget(max_steps: 50000000)
+priv fn derive_messages(schema: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let lang_ty = schema.fields().find({ field => field.name == "lang" }).map({ move field => field.ty }) ?? fail refuse("", "`lang` is missing: a field whose type is your enum of languages")
+    let lang_enum = definition_of(schema, lang_ty)
+    let languages = plain_variants(schema, lang_enum) ?? fail refuse("lang", "is not an enum with a variant per language")
+    let translations = read_translations(schema, languages)?
+    check_same_entries(translations)?
+
+    let typed = typed_values(schema)
+    let b = std.meta.builder(schema)
+    let variants: Vec<std.meta.Variant> = []
+    let said: Vec<std.meta.MatchArm> = []
+    let lines: Vec<Vec<str>> = [[] for _ in languages]
+    for at in 0..translations[0].entries.len() {
+        let Entry { variant, text, .. } = translations[0].entries[at].clone()
+        let row = write_row(mut b, schema, translations, typed, at, lines[0].len())?
+        let pattern = std.meta.variant_bind_pat(mut b, std.meta.emitted_def(0), variant, "of_", row.fields)
+        said.push(std.meta.arm(mut b, pattern, row.said))
+        for own in 0..languages.len() { lines[own].append_cloned(row.lines[own]) }
+        variants.push(std.meta.Variant { name: variant, fields: row.fields, attrs: [], doc: text })
+    }
+    for value in typed {
+        if !variants.any({ variant => variant.fields.any({ field => field.name == value.name }) }) { fail refuse(value.name, "no message takes this value") }
+    }
+
+    let texts_struct = std.meta.emitted_def(1)
+    let by_language: Vec<std.meta.MatchArm> = []
+    for own in 0..languages.len() {
+        let lang = std.meta.enum_unit(mut b, lang_enum, languages[own])
+        let literals = [std.meta.str_lit(mut b, line) for line in lines[own]]
+        let variant = std.meta.variant_bind_pat(mut b, lang_enum, languages[own], "", [])
+        by_language.push(std.meta.arm(mut b, variant, quote { $texts_struct { lang: $lang, lines: [..$literals] } }))
+    }
+    let str_ty = std.meta.push_ty(mut b, .Str)
+    let lines_ty = std.meta.push_ty(mut b, .Named { def: std.meta.declared_use(schema, "std.Vec")?, args: [str_ty] })
+    let message_ty = std.meta.push_ty(mut b, .Emitted { item: 0 })
+    let texts_ty = std.meta.push_ty(mut b, .Emitted { item: 1 })
+    let first = std.meta.param(mut b, 0)
+    let message = std.meta.param(mut b, 1)
+    let name = std.meta.def_info(schema, schema.target).name
+    std.meta.items(b, [
+        std.meta.Item.Type { name: "$name.Message", linear: false, variants }
+        std.meta.Item.Struct { name: "$name.Texts", fields: [std.meta.StructField { name: "lang", ty: lang_ty }, std.meta.StructField { name: "lines", ty: lines_ty }] }
+        std.meta.Item.Fn {
+            name: "$name.Texts.t", params: [param("texts", texts_ty), param("message", message_ty)]
+            return_type: str_ty, needs: [], overflow: .Default, body: quote { match $message { ..$said } }
+        }
+        std.meta.Item.Fn {
+            name: "$name.texts", params: [param("lang", lang_ty)]
+            return_type: texts_ty, needs: [], overflow: .Default, body: quote { match $first { ..$by_language } }
+        }
+    ])
+}
+
+priv fn param(name: str, ty: std.meta.Ty) -> std.meta.ParamSig {
+    std.meta.ParamSig { name: name.clone(), ty, convention: .Read, attrs: [], refined: .None }
+}

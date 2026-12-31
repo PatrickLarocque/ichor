@@ -6,7 +6,7 @@ priv fn namespace_of(folder: str, files: Vec<str>) -> str needs { std.sys.Fs } f
     for file in files {
         if !file.ends_with(".blood") || file == GENERATED_FILE || file == "package.blood" { continue }
         for line in std.sys.Fs.read_text(std.path.join(folder, file))?.lines() {
-            if line.starts_with("namespace ") { return line[10..line.len()].trim() }
+            if line.starts_with("namespace ") { return line[10..].trim() }
         }
     }
     fail Unreadable { why: "$folder: no Blood file here says what `namespace` the messages go in" }

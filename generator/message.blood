@@ -19,7 +19,7 @@ priv fn ends_name(byte: u8) -> bool { byte <= ' ' || is_brace(byte) || byte == '
 
 priv fn Reader.sees(reader: Reader, mark: str) -> bool { reader.text.matches_at(reader.at, mark) }
 priv fn Reader.is_done(reader: Reader) -> bool { reader.at == reader.text.len() }
-priv fn Reader.rest(reader: Reader) -> str { reader.text[reader.at..reader.text.len()].clone() }
+priv fn Reader.rest(reader: Reader) -> str { reader.text[reader.at..] }
 
 priv fn Reader.missing(reader: Reader, what: str) -> Unreadable {
     Unreadable { why: if reader.is_done() { "$what is missing at the end" } else { "$what is missing before `${reader.rest()}`" } }

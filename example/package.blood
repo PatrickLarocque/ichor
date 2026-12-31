@@ -1,0 +1,8 @@
+/// A shop that says the same things in French and in English: `cart.blood` has its text inline, `order.blood` in files.
+Package {
+    name: "example"
+    version: "0.1.0"
+    entry: "example.main"
+    caps: [.Stdio]
+    deps: [Dep { name: "ichor", source: .Workspace }]
+}

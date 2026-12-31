@@ -1,0 +1,83 @@
+namespace ichor
+
+@derive(Language, std.Copy, std.Eq)
+priv enum Lang { Fr, En, Ru }
+
+@derive(std.Copy)
+priv enum Status { Open, Closed, PaidOut }
+
+@derive(std.Copy)
+priv struct Cents { n: i64 }
+
+impl Localize<Lang> for Cents {
+    fn localize(value: Self, lang: Lang, mut out: str) {
+        match lang { .En => out.push("$$${value.n / 100}"), _ => out.push("${value.n / 100} $$") }
+    }
+}
+
+@derive(Messages)
+priv struct Cart {
+    lang: Lang
+    status: Status
+    owed: Cents
+    fr: str = r#"
+        title = Panier
+        hello = Bonjour {$who} !
+        items = .input {$count :integer} .match $count
+            0   {{Rien}}
+            one {{{$count} article}}
+            *   {{{$count} articles}}
+        # Un commentaire.
+        due = {$owed} à payer
+        state = .match $status open {{Ouvert}} closed {{Fermé}} paid-out {{Réglé}}
+    "#
+    en: str = r#"
+        title = Cart
+        hello = Hello {$who}!
+        items = .input {$count :integer} .match $count
+            0   {{Nothing}}
+            one {{{$count} item}}
+            *   {{{$count} items}}
+        due = {$owed} due
+        state = .match $status open {{Open}} * {{Done}}
+    "#
+    ru: str = r#"
+        title = Корзина
+        hello = Привет, {$who}!
+        items = .input {$count :integer} .match $count
+            one {{{$count} товар}}
+            few {{{$count} товара}}
+            *   {{{$count} товаров}}
+        due = {$owed}
+        state = .match $status open {{A}} closed {{B}} paid-out {{C}}
+    "#
+}
+
+test "a message is said in the language of the page" {
+    provide { Lang.Page(.Fr) } {
+        assert Cart.t(.Title) == "Panier"
+        assert Cart.t(.Hello("Ada")) == "Bonjour Ada !"
+        assert Cart.t(.Due { owed: Cents { n: 500 } }) == "5 $$ à payer"
+        assert Cart.t(.State { status: .PaidOut }) == "Réglé"
+    }
+    provide { Lang.Page(.En) } {
+        assert Cart.t(.Hello("Ada")) == "Hello Ada!"
+        assert Cart.t(.State(.PaidOut)) == "Done"
+    }
+    assert Cart.Message.Title.text(.Ru) == "Корзина"
+}
+
+test "a number chooses its plural" {
+    for (count, fr, en, ru) in [
+        (0i64, "Rien", "Nothing", "0 товаров")
+        (1, "1 article", "1 item", "1 товар")
+        (3, "3 articles", "3 items", "3 товара")
+        (1234, "1\u{202f}234 articles", "1,234 items", "1\u{a0}234 товара")
+        (-1234567, "-1\u{202f}234\u{202f}567 articles", "-1,234,567 items", "-1\u{a0}234\u{a0}567 товаров")
+    ] {
+        let items = Cart.Message.Items { count }
+        assert items.text(.Fr) == fr
+        assert items.text(.En) == en
+        assert items.text(.Ru) == ru
+    }
+}

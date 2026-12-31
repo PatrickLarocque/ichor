@@ -1,0 +1,71 @@
+/// What ICU 78 says of the same numbers, written by `icu.mjs`.
+namespace ichor
+
+const COUNTS: [i64; 137] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 1000, 1001, 1011, 1000000, 1000001, 2000000]
+
+const ICU: [(str, str, str); 47] = [
+    ("ja", "ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo", "1,234|12,345|1,234,567")
+    ("zh", "ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo", "1,234|12,345|1,234,567")
+    ("ko", "ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo", "1,234|12,345|1,234,567")
+    ("th", "ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo", "1,234|12,345|1,234,567")
+    ("id", "ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo", "1.234|12.345|1.234.567")
+    ("vi", "ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo", "1.234|12.345|1.234.567")
+    ("en", "o1ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo", "1,234|12,345|1,234,567")
+    ("sw", "o1ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo", "1,234|12,345|1,234,567")
+    ("de", "o1ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo", "1.234|12.345|1.234.567")
+    ("nl", "o1ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo", "1.234|12.345|1.234.567")
+    ("da", "o1ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo", "1.234|12.345|1.234.567")
+    ("tr", "o1ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo", "1.234|12.345|1.234.567")
+    ("el", "o1ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo", "1.234|12.345|1.234.567")
+    ("sv", "o1ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo", "1\u{a0}234|12\u{a0}345|1\u{a0}234\u{a0}567")
+    ("nb", "o1ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo", "1\u{a0}234|12\u{a0}345|1\u{a0}234\u{a0}567")
+    ("no", "o1ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo", "1\u{a0}234|12\u{a0}345|1\u{a0}234\u{a0}567")
+    ("fi", "o1ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo", "1\u{a0}234|12\u{a0}345|1\u{a0}234\u{a0}567")
+    ("et", "o1ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo", "1234|12\u{a0}345|1\u{a0}234\u{a0}567")
+    ("hu", "o1ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo", "1234|12\u{a0}345|1\u{a0}234\u{a0}567")
+    ("bg", "o1ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo", "1234|12\u{a0}345|1\u{a0}234\u{a0}567")
+    ("es", "o1oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooomom", "1234|12.345|1.234.567")
+    ("it", "o1oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooomom", "1234|12.345|1.234.567")
+    ("ca", "o1oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooomom", "1.234|12.345|1.234.567")
+    ("fr", "11oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooomom", "1\u{202f}234|12\u{202f}345|1\u{202f}234\u{202f}567")
+    ("fr_ca", "11oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooomom", "1\u{a0}234|12\u{a0}345|1\u{a0}234\u{a0}567")
+    ("pt", "11oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooomom", "1.234|12.345|1.234.567")
+    ("pt_pt", "o1oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooomom", "1234|12\u{a0}345|1\u{a0}234\u{a0}567")
+    ("hi", "11ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo", "1,234|12,345|12,34,567")
+    ("gu", "11ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo", "1,234|12,345|12,34,567")
+    ("ru", "m1fffmmmmmmmmmmmmmmmm1fffmmmmmm1fffmmmmmm1fffmmmmmm1fffmmmmmm1fffmmmmmm1fffmmmmmm1fffmmmmmm1fffmmmmmm1fffmmmmmmmmmmmmmmmm1fffmmmmmmm1mm1m", "1\u{a0}234|12\u{a0}345|1\u{a0}234\u{a0}567")
+    ("uk", "m1fffmmmmmmmmmmmmmmmm1fffmmmmmm1fffmmmmmm1fffmmmmmm1fffmmmmmm1fffmmmmmm1fffmmmmmm1fffmmmmmm1fffmmmmmm1fffmmmmmmmmmmmmmmmm1fffmmmmmmm1mm1m", "1\u{a0}234|12\u{a0}345|1\u{a0}234\u{a0}567")
+    ("hr", "o1fffoooooooooooooooo1fffoooooo1fffoooooo1fffoooooo1fffoooooo1fffoooooo1fffoooooo1fffoooooo1fffoooooo1fffoooooooooooooooo1fffooooooo1oo1o", "1.234|12.345|1.234.567")
+    ("sr", "o1fffoooooooooooooooo1fffoooooo1fffoooooo1fffoooooo1fffoooooo1fffoooooo1fffoooooo1fffoooooo1fffoooooo1fffoooooooooooooooo1fffooooooo1oo1o", "1.234|12.345|1.234.567")
+    ("bs", "o1fffoooooooooooooooo1fffoooooo1fffoooooo1fffoooooo1fffoooooo1fffoooooo1fffoooooo1fffoooooo1fffoooooo1fffoooooooooooooooo1fffooooooo1oo1o", "1.234|12.345|1.234.567")
+    ("pl", "m1fffmmmmmmmmmmmmmmmmmfffmmmmmmmfffmmmmmmmfffmmmmmmmfffmmmmmmmfffmmmmmmmfffmmmmmmmfffmmmmmmmfffmmmmmmmfffmmmmmmmmmmmmmmmmmfffmmmmmmmmmmmm", "1234|12\u{a0}345|1\u{a0}234\u{a0}567")
+    ("cs", "o1fffoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo", "1\u{a0}234|12\u{a0}345|1\u{a0}234\u{a0}567")
+    ("sk", "o1fffoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo", "1\u{a0}234|12\u{a0}345|1\u{a0}234\u{a0}567")
+    ("sl", "o12ffoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo12ffooooooooooooooooooooooooooo1oo1o", "1234|12.345|1.234.567")
+    ("lt", "o1ffffffffooooooooooo1ffffffffo1ffffffffo1ffffffffo1ffffffffo1ffffffffo1ffffffffo1ffffffffo1ffffffffo1ffffffffooooooooooo1ffffffffoo1oo1o", "1\u{a0}234|12\u{a0}345|1\u{a0}234\u{a0}567")
+    ("lv", "z1oooooooozzzzzzzzzzz1ooooooooz1ooooooooz1ooooooooz1ooooooooz1ooooooooz1ooooooooz1ooooooooz1ooooooooz1oooooooozzzzzzzzzzz1oooooooozz1zz1z", "1234|12\u{a0}345|1\u{a0}234\u{a0}567")
+    ("ro", "f1ffffffffffffffffffooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooofffffffffffffffffffooooooooooooffofo", "1.234|12.345|1.234.567")
+    ("he", "o12oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo", "1,234|12,345|1,234,567")
+    ("ar", "z12ffffffffmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmoooffffffffmmmmmmmmmmmmmmmmmmmmoomooo", "1,234|12,345|1,234,567")
+    ("ga", "o12ffffmmmmoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo", "1,234|12,345|1,234,567")
+    ("cy", "z12foomoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo", "1,234|12,345|1,234,567")
+    ("is", "o1ooooooooooooooooooo1ooooooooo1ooooooooo1ooooooooo1ooooooooo1ooooooooo1ooooooooo1ooooooooo1ooooooooo1ooooooooooooooooooo1oooooooooo1oo1o", "1.234|12.345|1.234.567")
+    ("fil", "1111o1o11o1111o1o11o1111o1o11o1111o1o11o1111o1o11o1111o1o11o1111o1o11o1111o1o11o1111o1o11o1111o1o11o1111o1o11o1111o1o11o1111o1o11o1111111", "1,234|12,345|1,234,567")
+]
+
+test "every language counts and writes numbers as ICU does" {
+    for (tag, plurals, numbers) in ICU {
+        let known = numerals_of(tag) ?? fail std.NotFound {}
+        let said = ""
+        for count in COUNTS {
+            said.push(match plural(known.family, count) { .Zero => "z", .One => "1", .Two => "2", .Few => "f", .Many => "m", .Other => "o" })
+        }
+        assert "$tag $said" == "$tag $plurals"
+        let written = ""
+        for n in [1234i64, 12345, 1234567] {
+            if !written.is_empty() { written.push("|") }
+            push_integer(mut written, n, known.separator, known.lone, known.pairs)
+        }
+        assert "$tag $written" == "$tag $numbers"
+    }
+}

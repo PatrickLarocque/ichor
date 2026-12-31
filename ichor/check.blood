@@ -1,0 +1,86 @@
+/// What the languages of a struct owe one another, and what `.match` owes the types of its values.
+namespace ichor
+
+priv fn names_of(text: Text) -> Vec<str> { [e.name.clone() for e in text.entries] }
+
+/// Every language has the same messages, once each. Their entries are in the order of their names.
+priv fn same_messages(texts: Vec<Text>) fails { std.meta.Refused } {
+    let first = names_of(texts[0])
+    for text in texts {
+        let names = names_of(text)
+        for at in 1..names.len() { if names[at] == names[at - 1] { fail refuse(text.field, "`${text.entries[at].key}` is in `${text.name}` twice") } }
+        if names == first { continue }
+        has_all(text, texts[0])?
+        has_all(texts[0], text)?
+    }
+}
+
+priv fn has_all(text: Text, other: Text) fails { std.meta.Refused } {
+    let names = names_of(text)
+    let missing = ["`${e.key}`" for e in other.entries if !names.contains(e.name)]
+    if !missing.is_empty() { fail refuse(text.field, "`${text.name}` does not have ${std.text.join(missing, ", ")}") }
+}
+
+/// A message takes the same values in every language. One that a language does not say can be named by `.input`.
+priv fn same_values(texts: Vec<Text>, sayings: Vec<Saying>, key: str) fails { std.meta.Refused } {
+    for a in 0..texts.len() {
+        for value in sayings[a].message.values {
+            for z in 0..texts.len() {
+                let other = sayings[z].message.values.find({ v => v.name == value.name }) is .Some(_)
+                if !other { fail refuse(texts[z].field, "`$key` takes `${value.name}` in `${texts[a].name}` and not in `${texts[z].name}`") }
+                if (kind_of(sayings[a], value.name) is .Str) != (kind_of(sayings[z], value.name) is .Str) { fail refuse(texts[z].field, "`$key` takes `${value.name}` as a number in one language only: write `:integer` in both") }
+            }
+        }
+    }
+}
+
+priv fn category_of(key: str) -> Option<str> {
+    match key { "zero" | "one" | "two" | "few" | "many" | "other" => .Some(variant_name(key)), _ => .None }
+}
+
+/// An exact number goes before its plural, which goes before `*`, and the first selector weighs the most.
+priv fn rank(form: Form) -> u64 {
+    let rank = 0
+    for key in form.keys { rank = rank * 3 + if key == "*" { 2 } else if category_of(key).is_some() { 1 } else { 0 } }
+    rank
+}
+
+/// The keys of `.match` exist, and something is said whatever the values are.
+priv fn check(s: std.meta.Schema, a: Saying) fails { Wrong } {
+    let choices: Vec<Vec<str>> = []
+    for at in 0..a.message.selectors.len() {
+        let name = a.message.selectors[at].clone()
+        let keys = [f.keys[at].clone() for f in a.message.forms if f.keys[at] != "*"]
+        choices.push(match kind_of(a, name) {
+            .Str => fail Wrong { why: "`.match` cannot choose by `$name`, which is a `str`: make it `:integer`, or give it an enum" }
+            .Integer => {
+                for key in keys { check_number(key, a.numerals)? }
+                ["*"]
+            }
+            .Own(ty) => {
+                let variants = plain_variants(s, def_of(s, ty)) ?? fail Wrong { why: "`.match` cannot choose by `$name`: its type is not an enum of plain variants" }
+                for key in keys { if !variants.contains(variant_name(key)) { fail Wrong { why: "`$name` is never `$key`" } } }
+                [snake(v) for v in variants]
+            }
+        })
+    }
+    if unsaid(choices, a.message.forms, 0) is .Some(keys) { fail Wrong { why: "nothing is said when it is `$keys`" } }
+}
+
+priv fn check_number(key: str, numerals: Numerals) fails { Wrong } {
+    if category_of(key).is_some() {
+        if !categories(numerals.family).split(" ").contains(key) { fail Wrong { why: "this language has no `$key`" } }
+    } else {
+        let _ = std.num.parse_u64(key) catch { _ => fail Wrong { why: "`$key` is neither a number nor a plural" } }
+    }
+}
+
+/// The first way the values can go that no form speaks of.
+priv fn unsaid(choices: Vec<Vec<str>>, forms: Vec<Form>, at: u64) -> Option<str> {
+    if at == choices.len() { return if forms.is_empty() { .Some("") } else { .None } }
+    for key in choices[at] {
+        let left = [f.clone() for f in forms if f.keys[at] == "*" || variant_name(f.keys[at]) == variant_name(key)]
+        if unsaid(choices, left, at + 1) is .Some(rest) { return .Some("$key $rest".trim()) }
+    }
+    .None
+}

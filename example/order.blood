@@ -1,0 +1,8 @@
+namespace example
+
+@derive(ichor.Messages)
+pub struct Order {
+    lang: Lang
+    status: Status
+    text: OrderText
+}

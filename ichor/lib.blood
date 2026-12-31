@@ -1,0 +1,27 @@
+/// Translations that Blood checks. `@derive(Messages)` reads the messages of a page while Blood compiles, so a page
+/// asks for one by name, with typed values, and nothing is parsed when it runs.
+namespace ichor
+
+/// How a type of yours reads in a language, `{$price}` for a `Price`. `L` is your enum of languages.
+pub trait Localize<L> {
+    fn localize(value: Self, lang: L, mut out: str)
+}
+
+/// The language of the page being written. `@derive(Language)` gives your enum a layer for it.
+pub shareable service Page {
+    fn index() -> u64
+}
+
+/// For an enum with a variant per language: writes the layer `{T}.Page(lang)`.
+@deriver(derive_language, uses: [Page], outputs: ["layer {T}.Page"])
+pub trait Language {}
+
+/// For a struct with `lang`, your enum of languages, and a text of messages for each of them. Any other field is the
+/// type of the value it names. Writes `{T}.Message`, a variant per message, `{T}.Message.text(lang)`, and `{T}.t(message)`,
+/// in the language of the page.
+@deriver(
+    derive_messages,
+    uses: [Page, Family, Category],
+    outputs: ["enum {T}.Message", "fn {T}.Message.text", "fn {T}.t"],
+)
+pub trait Messages {}

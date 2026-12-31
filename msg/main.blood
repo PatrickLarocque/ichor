@@ -1,0 +1,70 @@
+/// `blood run -- <folder> [--watch]` writes `messages.gen.blood` in each folder that has `.msg` files: a struct for every
+/// name, with the text of every language. `cart.fr.msg` and `cart.en.msg` are `CartText { fr, en }`.
+namespace msg
+
+const WRITTEN: str = "messages.gen.blood"
+
+priv struct Failure { why: str }
+
+/// `cart_page` and `cart-page` are `CartPage`.
+priv fn type_name(name: str) -> str {
+    let words = name.replace("-", "_").split("_")
+    std.text.join(["${std.text.ascii_upper_str(w[0..1].clone())}${w[1..w.len()]}" for w in words if !w.is_empty()], "")
+}
+
+/// A Blood string that says `text`, whatever is in it.
+priv fn quoted(text: str) -> str {
+    let fence = "#"
+    while text.contains("\"$fence") { fence.push("#") }
+    "r$fence\"\n${text.trim_end()}\n\"$fence"
+}
+
+/// The namespace the Blood files of a folder share.
+priv fn namespace_of(folder: str, files: Vec<str>) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, Failure } {
+    for file in files {
+        if !file.ends_with(".blood") || file == WRITTEN { continue }
+        for line in std.sys.Fs.read_text("$folder/$file")?.lines() {
+            if line.starts_with("namespace ") { return line[10..line.len()].trim() }
+        }
+    }
+    fail Failure { why: "$folder: no Blood file here says what `namespace` the messages go in" }
+}
+
+/// Writes what the `.msg` files of a folder and of those within say, if it is not written already.
+priv fn write(folder: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, Failure } {
+    let files: Vec<str> = []
+    for entry in std.sys.Fs.list(folder)? {
+        if entry.hidden { continue }
+        if entry.kind is .Dir { write("$folder/${entry.name}")? } else { files.push(entry.name.clone()) }
+    }
+    files.sort()
+    let structs = ""
+    let last = ""
+    for file in files {
+        if !file.ends_with(".msg") { continue }
+        let parts = file.split(".")
+        if parts.len() != 3 { fail Failure { why: "$folder/$file: name it `<struct>.<language>.msg`" } }
+        if parts[0] != last { structs.push("${if last.is_empty() { "" } else { "}\n" }}\npub struct ${type_name(parts[0])}Text {\n") }
+        last = parts[0].clone()
+        let lang = std.text.ascii_lower_str(parts[1].replace("-", "_"))
+        structs.push("    pub $lang: str = ${quoted(std.sys.Fs.read_text("$folder/$file")?)}\n")
+    }
+    if structs.is_empty() { return }
+    let text = "// Written from the .msg files here by Ichor. Change those instead.\nnamespace ${namespace_of(folder, files)?}\n$structs}\n"
+    let path = "$folder/$WRITTEN"
+    if std.sys.Fs.exists(path)? && std.sys.Fs.read_text(path)? == text { return }
+    std.sys.write_text(path, text)?
+    std.sys.Stdio.eprintln("wrote $path")
+}
+
+pub fn main() fails { std.sys.IoError, std.Malformed, Failure } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.is_empty() { fail Failure { why: "name the folder that has the .msg files" } }
+        while args.contains("--watch") {
+            write(args[0]) catch { Failure { why } => std.sys.Stdio.eprintln(why), _ => ? }
+            std.time.sleep(std.time.millis(200))
+        }
+        write(args[0])?
+    }
+}

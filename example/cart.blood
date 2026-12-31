@@ -1,0 +1,23 @@
+namespace example
+
+@derive(ichor.Messages)
+pub struct Cart {
+    lang: Lang
+    total: Cents
+    fr: str = r#"
+        title = Panier
+        items = .input {$count :integer} .match $count
+            0   {{Votre panier est vide}}
+            one {{{$count} article}}
+            *   {{{$count} articles}}
+        pay   = Payer {$total}
+    "#
+    en: str = r#"
+        title = Cart
+        items = .input {$count :integer} .match $count
+            0   {{Your cart is empty}}
+            one {{{$count} item}}
+            *   {{{$count} items}}
+        pay   = Pay {$total}
+    "#
+}

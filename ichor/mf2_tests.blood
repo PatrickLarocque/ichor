@@ -1,0 +1,32 @@
+namespace ichor
+
+priv fn wrong(text: str) -> str {
+    let _ = read_message(text) catch { Wrong { why } => return why }
+    ""
+}
+
+test "a message that cannot be read says why" {
+    assert wrong(r"Hello {$who") == "`}` is missing at the end"
+    assert wrong(r"Hello }") == "a `}` has no `{`: write `\\}`"
+    assert wrong(r"Hello {who}") == "`$$` is missing before `who}`"
+    assert wrong(r"{$n :integer} {$n :date}") == "`n` is both `:integer` and `:date`"
+    assert wrong(r".match $a $b one {{x}}") == "`one` does not have a key for each value `.match` names"
+    assert wrong(r"{{x}} y") == "`y` is not supported"
+    assert !wrong(r".local $a = {1} {{x}}").is_empty()
+    assert wrong(r"A \{ and {$who}") == ""
+}
+
+test "entries can be indented, go on, and be in sections" {
+    let entries = read_entries("
+        # A comment.
+        @locale fr-CA
+        ---
+        title = Un = deux
+        long = first
+            second
+        [form]
+        send = Go
+    ")?
+    assert [e.key.clone() for e in entries] == ["title", "long", "form.send"]
+    assert [e.text.clone() for e in entries] == ["Un = deux", "first\nsecond", "Go"]
+}

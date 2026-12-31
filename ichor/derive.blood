@@ -1,0 +1,241 @@
+/// Turns the messages of a struct into code: `check.blood` has the rules, and here is what gets written.
+namespace ichor
+
+/// The texts of one language: the field and the variant that name it, and what the language does with numbers.
+priv struct Text { field: str, name: str, variant: str, entries: Vec<Entry>, numerals: Numerals }
+
+/// A value as a message takes it: words, a whole number, or a type of the app's.
+@derive(Copy)
+priv enum Kind { Str, Integer, Own(std.meta.Ty) }
+
+/// A message in one language, with the kind of each of its values.
+priv struct Saying { message: Message, kinds: Vec<Kind>, numerals: Numerals }
+
+priv fn refuse(field: str, reason: str) -> std.meta.Refused { std.meta.Refused { field: field.clone(), reason: reason.clone() } }
+
+priv fn snake(name: str) -> str { std.text.camel_case(name, '_') }
+
+priv fn def_of(s: std.meta.Schema, ty: std.meta.Ty) -> std.meta.Def {
+    if std.meta.ty_node(s, ty) is .Named { def, .. } { def } else { s.target }
+}
+
+/// The variants of an enum whose variants hold nothing.
+priv fn plain_variants(s: std.meta.Schema, def: std.meta.Def) -> Option<Vec<str>> {
+    let std.meta.DefShape.Enum { variants, .. } = std.meta.def_info(s, def).shape else { return .None }
+    if variants.any({ v => !v.fields.is_empty() }) { .None } else { .Some([v.name.clone() for v in variants]) }
+}
+
+priv fn default_text(f: std.meta.Field) -> Option<str> {
+    if f.default is .Literal { value: std.meta.Literal.Str { value } } { .Some(value.clone()) } else { .None }
+}
+
+/// The texts a field has: its own, or those of the struct it holds, when that is all it holds.
+priv fn texts_in(s: std.meta.Schema, f: std.meta.Field) -> Vec<std.meta.Field> {
+    if default_text(f).is_some() { return [f.clone()] }
+    let std.meta.DefShape.Struct { fields, .. } = std.meta.def_info(s, def_of(s, f.ty)).shape else { return [] }
+    if fields.is_empty() || fields.any({ one => default_text(one).is_none() }) { [] } else { fields.clone() }
+}
+
+/// The text of every language, in the order of the enum.
+priv fn texts_of(s: std.meta.Schema, langs: Vec<str>) -> Vec<Text> fails { std.meta.Refused } {
+    let texts: Vec<Text> = []
+    for f in s.fields() {
+        for one in texts_in(s, f) {
+            let variant = langs.find({ l => snake(l) == one.name }) ?? fail refuse(f.name, "`${one.name}` is not one of the languages of `lang`")
+            let entries = read_entries(default_text(one) ?? "") catch { Wrong { why } => fail refuse(f.name, "`${one.name}`: $why") }
+            let numerals = numerals_of(snake(variant)) ?? fail refuse(f.name, "how `${one.name}` writes numbers is not known: add it to `numerals_of` in Ichor")
+            entries.sort_by_key({ e => e.name.clone() })
+            texts.push(Text { field: f.name.clone(), name: one.name.clone(), variant, entries, numerals })
+        }
+    }
+    [texts.find({ t => t.variant == l }) ?? fail refuse("", "`${snake(l)}` has no messages") for l in langs]
+}
+
+/// The kind of a value: a field of the struct says it, or else `:integer`, or else it is a `str`.
+priv fn read_kind(s: std.meta.Schema, value: Value) -> Kind fails { Wrong } {
+    let own = s.fields().find({ f => f.name == value.name && f.name != "lang" }).map({ move f => f.ty })
+    match own {
+        .Some(ty) => {
+            if !value.kind.is_empty() { fail Wrong { why: "`${value.name}` has a type already, so leave out `:${value.kind}`" } }
+            if std.meta.ty_node(s, ty) is .Scalar { kind: .I64 } { .Integer } else { .Own(ty) }
+        }
+        .None => match value.kind {
+            "" | "string" => .Str
+            "integer" => .Integer
+            _ => fail Wrong { why: "`:${value.kind}` is not supported: give `${value.name}` a type, with a field of that name" }
+        }
+    }
+}
+
+priv fn read_saying(s: std.meta.Schema, text: Text, at: u64) -> Saying fails { Wrong } {
+    let message = read_message(text.entries[at].text)?
+    let kinds = [read_kind(s, value)? for value in message.values]
+    let saying = Saying { message, kinds, numerals: text.numerals.clone() }
+    check(s, saying)?
+    saying
+}
+
+priv fn kind_of(a: Saying, name: str) -> Kind {
+    for at in 0..a.kinds.len() { if a.message.values[at].name == name { return a.kinds[at] } }
+    .Str
+}
+
+/// The words of a form. Fixed ones are a literal, and the rest are pushed onto one `str`.
+priv fn words(mut b: std.meta.Builder, a: Saying, pieces: Vec<Piece>) -> std.meta.Expr {
+    if pieces.is_empty() { return quote { "" } }
+    if pieces.len() == 1 && pieces[0] is .Words(words) { return quote { $words } }
+    let out = std.meta.local(mut b, "out")
+    let lang = std.meta.param(mut b, 1)
+    let room = 0
+    let pushes: Vec<std.meta.Expr> = []
+    for piece in pieces {
+        pushes.push(match piece {
+            .Words(words) => {
+                room += words.len()
+                quote { std.text.push(mut $out, $words) }
+            }
+            .Value(name) => {
+                room += 16
+                let value = std.meta.local(mut b, "of_$name")
+                match kind_of(a, name) {
+                    .Str => quote { std.text.push(mut $out, $value) }
+                    .Integer => {
+                        let Numerals { separator, lone, pairs, .. } = a.numerals
+                        quote { push_integer(mut $out, $value, $separator, $lone, $pairs) }
+                    }
+                    .Own(_) => quote { localized($value, $lang, mut $out) }
+                }
+            }
+        })
+    }
+    let empty = quote { std.text.with_capacity($room) }
+    let str_ty = std.meta.push_ty(mut b, .Str)
+    std.meta.let_expr(mut b, "out", str_ty, empty, quote { ..$pushes; $out })
+}
+
+/// Whether a value matches a key of `.match`.
+priv fn matches(mut b: std.meta.Builder, s: std.meta.Schema, a: Saying, name: str, key: str) -> std.meta.Expr fails { std.meta.Refused } {
+    let value = std.meta.local(mut b, "of_$name")
+    if kind_of(a, name) is .Own(ty) {
+        let it = std.meta.variant_bind_pat(mut b, def_of(s, ty), variant_name(key), "", [])
+        return quote { match $value { $it => true, _ => false } }
+    }
+    if category_of(key) is .Some(category) {
+        let family = std.meta.enum_unit(mut b, std.meta.declared_use(s, "ichor.Family")?, variant_name(a.numerals.family.name()))
+        let category = std.meta.enum_unit(mut b, std.meta.declared_use(s, "ichor.Category")?, category)
+        return quote { plural($family, $value) == $category }
+    }
+    let number = std.meta.uint_lit(mut b, std.num.parse_u64(key) ?? 0)
+    quote { $value == $number }
+}
+
+/// A message in one language: the first form whose keys match, or the last, since `check` found that they say it all.
+priv fn said(mut b: std.meta.Builder, s: std.meta.Schema, a: Saying) -> std.meta.Expr fails { std.meta.Refused } {
+    let forms = a.message.forms.clone()
+    forms.sort_by_key({ f => 100000 - rank(f) })
+    let all = words(mut b, a, forms[0].pieces)
+    for form in forms[1..forms.len()] {
+        let when = quote { true }
+        for at in 0..form.keys.len() {
+            if form.keys[at] == "*" { continue }
+            let is_it = matches(mut b, s, a, a.message.selectors[at], form.keys[at])?
+            when = quote { $when && $is_it }
+        }
+        let text = words(mut b, a, form.pieces)
+        all = quote { if $when { $text } else { $all } }
+    }
+    all
+}
+
+priv fn page_index() -> u64 needs { Page } { Page.index() }
+priv fn localized<L, T: Localize<L>>(value: T, lang: L, mut out: str) { value.localize(lang, mut out) }
+
+priv fn param(name: str, ty: std.meta.Ty) -> std.meta.ParamSig {
+    std.meta.ParamSig { name: name.clone(), ty, convention: .Read, attrs: [], refined: .None }
+}
+
+@budget(max_steps: 1000000)
+priv fn derive_language(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let b = std.meta.builder(s)
+    let ty = std.meta.named_ty(mut b, s.target)
+    let lang = std.meta.local(mut b, "lang")
+    let arms: Vec<std.meta.MatchArm> = []
+    let langs = plain_variants(s, s.target) ?? fail refuse("", "`Language` is for an enum with a variant per language")
+    for at in 0..langs.len() {
+        let it = std.meta.variant_bind_pat(mut b, s.target, langs[at], "", [])
+        arms.push(std.meta.arm(mut b, it, quote { $at }))
+    }
+    let body = quote { match $lang { ..$arms } }
+    std.meta.items(b, [std.meta.Item.Layer {
+        name: "${std.meta.def_info(s, s.target).name}.Page", params: [param("lang", ty)], needs: []
+        ops: [std.meta.ImplFn { name: "index", overflow: .Default, body }]
+        target: .Some(std.meta.declared_use(s, "ichor.Page")?)
+    }])
+}
+
+@budget(max_steps: 50000000)
+priv fn derive_messages(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let fields = s.fields()
+    let of_lang = fields.find({ f => f.name == "lang" }).map({ move f => f.ty }) ?? fail refuse("", "`lang` is missing: a field whose type is your enum of languages")
+    let lang = def_of(s, of_lang)
+    let langs = plain_variants(s, lang) ?? fail refuse("lang", "is not an enum with a variant per language")
+    let texts = texts_of(s, langs)?
+    let b = std.meta.builder(s)
+    let message = std.meta.emitted_def(0)
+    let message_ty = std.meta.push_ty(mut b, .Emitted { item: 0 })
+    let str_ty = std.meta.push_ty(mut b, .Str)
+    let u64_ty = std.meta.u64_ty(mut b)
+    let i64_ty = std.meta.push_ty(mut b, .Scalar { kind: .I64 })
+    let of_message = std.meta.param(mut b, 0)
+    let in_lang = std.meta.param(mut b, 1)
+
+    let text = std.meta.emitted_def(1)
+    let index = std.meta.local(mut b, "index")
+    let in_page = quote { "" }
+    for at in 0..langs.len() {
+        let lang = std.meta.enum_unit(mut b, lang, langs[at])
+        in_page = if at == 0 { quote { $text($of_message, $lang) } } else { quote { if $index == $at { $text($of_message, $lang) } else { $in_page } } }
+    }
+    let target = std.meta.def_info(s, s.target).name
+    let page = std.meta.named_ty(mut b, std.meta.declared_use(s, "ichor.Page")?)
+    let t = std.meta.let_expr(mut b, "index", u64_ty, quote { page_index() }, in_page)
+
+    let variants: Vec<std.meta.Variant> = []
+    let arms: Vec<std.meta.MatchArm> = []
+    let used: Vec<str> = ["lang"]
+    same_messages(texts)?
+    for at in 0..texts[0].entries.len() {
+        let Entry { key, name, text: doc } = texts[0].entries[at]
+        let sayings = [read_saying(s, text, at) catch { Wrong { why } => fail refuse(text.field, "`$key` in `${text.name}`: $why") } for text in texts]
+        let first = sayings[0]
+        let values: Vec<std.meta.Field> = []
+        for value in first.message.values {
+            let ty = match kind_of(first, value.name) { .Str => str_ty, .Integer => i64_ty, .Own(ty) => ty }
+            values.push(std.meta.Field { name: value.name.clone(), ty, born: value.name.clone(), attrs: [], refined: .None })
+            used.push(value.name.clone())
+        }
+        same_values(texts, sayings, key)?
+        let by_lang: Vec<std.meta.MatchArm> = []
+        for z in 0..texts.len() {
+            let it = std.meta.variant_bind_pat(mut b, lang, texts[z].variant, "", [])
+            let text = said(mut b, s, sayings[z])?
+            by_lang.push(std.meta.arm(mut b, it, text))
+        }
+        let it = std.meta.variant_bind_pat(mut b, message, name, "of_", values)
+        arms.push(std.meta.arm(mut b, it, quote { match $in_lang { ..$by_lang } }))
+        variants.push(std.meta.Variant { name: name.clone(), fields: values, attrs: [], doc: doc.clone() })
+    }
+    for f in fields { if texts_in(s, f).is_empty() && !used.contains(f.name) { fail refuse(f.name, "no message takes this value") } }
+
+    std.meta.items(b, [
+        std.meta.Item.Type { name: "$target.Message", linear: false, variants }
+        std.meta.Item.Fn {
+            name: "$target.Message.text", params: [param("message", message_ty), param("lang", of_lang)]
+            return_type: str_ty, needs: [], overflow: .Default, body: quote { match $of_message { ..$arms } }
+        }
+        std.meta.Item.Fn {
+            name: "$target.t", params: [param("message", message_ty)]
+            return_type: str_ty, needs: [page], overflow: .Default, body: t
+        }
+    ])
+}

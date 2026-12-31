@@ -1,0 +1,180 @@
+/// Reads a list of `key = message`, as in the W3C's message resources, and each message as Unicode MessageFormat 2.
+namespace ichor
+
+/// Why a text cannot be used, for the person who writes it.
+priv struct Wrong { why: str }
+
+/// `name` is the variant that `key` becomes.
+priv struct Entry { key: str, name: str, text: str }
+
+priv enum Piece { Words(str), Value(str) }
+
+/// What a message says when its selectors match `keys`.
+priv struct Form { keys: Vec<str>, pieces: Vec<Piece> }
+
+/// A value a message takes. `kind` is the name of its function, `date` in `{$when :date}`, or nothing.
+priv struct Value { name: str, kind: str }
+
+priv struct Message { values: Vec<Value>, selectors: Vec<str>, forms: Vec<Form> }
+
+/// `reported_by`, `reported-by` and `reported.by` are all `ReportedBy`.
+priv fn variant_name(key: str) -> str {
+    let words = key.replace("-", "_").replace(".", "_").split("_")
+    std.text.join(["${std.text.ascii_upper_str(w[0..1].clone())}${w[1..w.len()]}" for w in words if !w.is_empty()], "")
+}
+
+/// The entries of a text whose lines may all be indented. A line indented further goes on with the one above, and a
+/// `[section]` goes before the keys under it. Comments, `@` properties and the `---` that ends them are for people.
+priv fn read_entries(text: str) -> Vec<Entry> fails { Wrong } {
+    let entries: Vec<Entry> = []
+    let base: Option<u64> = .None
+    let section = ""
+    for line in text.lines() {
+        let words = line.trim()
+        if words.is_empty() { continue }
+        let own = line.len() - line.trim_start().len()
+        let indent = base ?? own
+        base = .Some(indent)
+        if own > indent {
+            if entries.is_empty() { fail Wrong { why: "`$words` belongs to no message" } }
+            let last = entries.len() - 1
+            entries[last].text = "${entries[last].text}\n$words"
+        } else if words.starts_with("[") && words.ends_with("]") {
+            section = "${words[1..words.len() - 1]}."
+        } else if !(words.starts_with("#") || words.starts_with("@") || words == "---") {
+            let pair = words.split_once("=") ?? fail Wrong { why: "`$words` is not `key = message`" }
+            let key = "$section${pair.before.trim()}"
+            entries.push(Entry { name: variant_name(key), key, text: pair.after.trim() })
+        }
+    }
+    entries
+}
+
+priv struct Reader { text: str, at: u64, message: Message }
+
+priv fn Reader.sees(r: Reader, mark: str) -> bool { r.text.matches_at(r.at, mark) }
+
+priv fn Reader.place(r: Reader) -> str {
+    if r.at == r.text.len() { "at the end" } else { "before `${r.text[r.at..r.text.len()]}`" }
+}
+
+/// Moves past `mark`, if it comes next.
+priv fn Reader.takes(mut r: Reader, mark: str) -> bool {
+    let found = r.sees(mark)
+    if found { r.at += mark.len() }
+    found
+}
+
+priv fn Reader.expects(mut r: Reader, mark: str) fails { Wrong } {
+    if !r.takes(mark) { fail Wrong { why: "`$mark` is missing ${r.place()}" } }
+}
+
+priv fn Reader.skips_space(mut r: Reader) {
+    while r.sees(" ") || r.sees("\n") || r.sees("\t") { r.at += 1 }
+}
+
+/// A name or a key: all up to a space or a mark.
+priv fn Reader.word(mut r: Reader) -> str fails { Wrong } {
+    let start = r.at
+    while r.at < r.text.len() && !is_mark(r.text.byte(r.at)) { r.at += 1 }
+    if r.at == start { fail Wrong { why: "a name is missing ${r.place()}" } }
+    r.text[start..r.at].clone()
+}
+
+priv fn is_brace(c: u8) -> bool { c == '{' || c == '}' || c == '\\' }
+priv fn is_mark(c: u8) -> bool { c <= 32 || c == '{' || c == '}' || c == '$' || c == ':' || c == '|' || c == '\\' }
+
+/// `{$name}` or `{$name :kind}`, and the name.
+priv fn Reader.value(mut r: Reader) -> str fails { Wrong } {
+    r.expects("{")?
+    r.skips_space()
+    r.expects("$$")?
+    let name = r.word()?
+    r.skips_space()
+    let kind = if r.takes(":") { r.word()? } else { "" }
+    r.skips_space()
+    r.expects("}")?
+    r.message.note(name, kind)?
+    name
+}
+
+/// Remembers a value, or the kind of one whose kind was not known.
+priv fn Message.note(mut m: Message, name: str, kind: str) fails { Wrong } {
+    for value in mut m.values {
+        if value.name != name { continue }
+        if value.kind.is_empty() { value.kind = kind.clone() }
+        if !kind.is_empty() && value.kind != kind { fail Wrong { why: "`$name` is both `:${value.kind}` and `:$kind`" } }
+        return
+    }
+    m.values.push(Value { name: name.clone(), kind: kind.clone() })
+}
+
+/// Words and values, up to `end` or to the end of the text.
+priv fn Reader.pieces(mut r: Reader, end: str) -> Vec<Piece> fails { Wrong } {
+    let pieces: Vec<Piece> = []
+    let words = ""
+    while r.at < r.text.len() && (end.is_empty() || !r.sees(end)) {
+        if r.sees("{") {
+            if !words.is_empty() { pieces.push(.Words(words)) }
+            words = ""
+            pieces.push(.Value(r.value()?))
+        } else {
+            if r.sees("}") { fail Wrong { why: "a `}` has no `{`: write `\\}`" } }
+            if r.takes("\\") && !(r.sees("\\") || r.sees("{") || r.sees("}") || r.sees("|")) { fail Wrong { why: "`\\` goes before `{`, `}`, `|` or `\\`" } }
+            let start = r.at
+            r.at += 1
+            while r.at < r.text.len() && !is_brace(r.text.byte(r.at)) { r.at += 1 }
+            words.push(r.text[start..r.at])
+        }
+    }
+    if !words.is_empty() { pieces.push(.Words(words)) }
+    pieces
+}
+
+priv fn Reader.quoted(mut r: Reader) -> Vec<Piece> fails { Wrong } {
+    r.expects("{{")?
+    let pieces = r.pieces("}}")?
+    r.expects("}}")?
+    pieces
+}
+
+priv fn read_message(text: str) -> Message fails { Wrong } {
+    let r = Reader { text: text.clone(), at: 0, message: Message { values: [], selectors: [], forms: [] } }
+    if !(r.sees(".") || r.sees("{{")) {
+        let pieces = r.pieces("")?
+        r.message.forms.push(Form { keys: [], pieces })
+        return r.message
+    }
+    while r.takes(".input") {
+        r.skips_space()
+        r.value()?
+        r.skips_space()
+    }
+    if r.takes(".match") {
+        r.skips_space()
+        while r.takes("$$") {
+            let name = r.word()?
+            r.message.note(name, "")?
+            r.message.selectors.push(name)
+            r.skips_space()
+        }
+        while r.at < r.text.len() {
+            let keys: Vec<str> = []
+            while !r.sees("{{") {
+                keys.push(r.word()?)
+                r.skips_space()
+            }
+            if keys.len() != r.message.selectors.len() { fail Wrong { why: "`${std.text.join(keys, " ")}` does not have a key for each value `.match` names" } }
+            let pieces = r.quoted()?
+            r.message.forms.push(Form { keys, pieces })
+            r.skips_space()
+        }
+        if r.message.forms.is_empty() { fail Wrong { why: "`.match` has nothing to say" } }
+    } else {
+        let pieces = r.quoted()?
+        r.message.forms.push(Form { keys: [], pieces })
+        r.skips_space()
+        if r.at < r.text.len() { fail Wrong { why: "`${r.text[r.at..r.text.len()]}` is not supported" } }
+    }
+    r.message
+}

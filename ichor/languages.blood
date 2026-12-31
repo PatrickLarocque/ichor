@@ -1,0 +1,107 @@
+/// What Unicode's CLDR says of whole numbers in each language.
+namespace ichor
+
+@derive(Copy, Eq)
+priv enum Category { Zero, One, Two, Few, Many, Other }
+
+/// The languages that choose the plural of a whole number alike, by the name of one.
+@derive(Copy, Eq, std.Name)
+priv enum Family { Japanese, English, Spanish, French, Hindi, Russian, Croatian, Polish, Czech, Slovenian, Lithuanian, Latvian, Romanian, Hebrew, Arabic, Irish, Welsh, Icelandic, Filipino }
+
+/// How a language counts. `lone` is whether it parts the thousands of four digits, and `pairs` whether it goes on by two.
+priv struct Numerals { family: Family, separator: str, lone: bool, pairs: bool }
+
+priv fn numerals_of(tag: str) -> Option<Numerals> {
+    let (family, separator): (Family, str) = match tag {
+        "ja" | "zh" | "ko" | "th" => (.Japanese, ",")
+        "id" | "vi" => (.Japanese, ".")
+        "en" | "sw" => (.English, ",")
+        "de" | "nl" | "da" | "tr" | "el" => (.English, ".")
+        "sv" | "nb" | "no" | "fi" | "et" | "hu" | "bg" => (.English, "\u{a0}")
+        "es" | "it" | "ca" => (.Spanish, ".")
+        "fr" => (.French, "\u{202f}")
+        "fr_ca" => (.French, "\u{a0}")
+        "pt" => (.French, ".")
+        "pt_pt" => (.Spanish, "\u{a0}")
+        "hi" | "gu" => (.Hindi, ",")
+        "ru" | "uk" => (.Russian, "\u{a0}")
+        "hr" | "sr" | "bs" => (.Croatian, ".")
+        "pl" => (.Polish, "\u{a0}")
+        "cs" | "sk" => (.Czech, "\u{a0}")
+        "sl" => (.Slovenian, ".")
+        "lt" => (.Lithuanian, "\u{a0}")
+        "lv" => (.Latvian, "\u{a0}")
+        "ro" => (.Romanian, ".")
+        "he" => (.Hebrew, ",")
+        "ar" => (.Arabic, ",")
+        "ga" => (.Irish, ",")
+        "cy" => (.Welsh, ",")
+        "is" => (.Icelandic, ".")
+        "fil" => (.Filipino, ",")
+        _ => {
+            let wider = tag.split_once("_") ?? return .None
+            return numerals_of(wider.before)
+        }
+    }
+    let lone = match tag { "bg" | "es" | "et" | "hu" | "it" | "lv" | "pl" | "pt_pt" | "sl" => false, _ => true }
+    .Some(Numerals { pairs: family == .Hindi, family, separator, lone })
+}
+
+/// The plurals a whole number can have.
+priv fn categories(family: Family) -> str {
+    match family {
+        .Japanese => "other"
+        .English | .Hindi | .Icelandic | .Filipino => "one other"
+        .Spanish | .French => "one many other"
+        .Croatian | .Romanian | .Czech | .Lithuanian => "one few other"
+        .Russian | .Polish => "one few many other"
+        .Slovenian => "one two few other"
+        .Latvian => "zero one other"
+        .Hebrew => "one two other"
+        .Irish => "one two few many other"
+        .Arabic | .Welsh => "zero one two few many other"
+    }
+}
+
+/// Which plural a language says of `n`.
+priv fn plural(family: Family, number: i64) -> Category {
+    let n = number.abs()
+    let (tens, hundreds) = (n % 10, n % 100)
+    let teens = hundreds >= 11 && hundreds <= 14
+    match family {
+        .Japanese => .Other
+        .English => if n == 1 { .One } else { .Other }
+        .Spanish => if n == 1 { .One } else if is_millions(n) { .Many } else { .Other }
+        .French => if n < 2 { .One } else if is_millions(n) { .Many } else { .Other }
+        .Hindi => if n < 2 { .One } else { .Other }
+        .Russian => if tens == 1 && !teens { .One } else if tens >= 2 && tens <= 4 && !teens { .Few } else { .Many }
+        .Croatian => if tens == 1 && !teens { .One } else if tens >= 2 && tens <= 4 && !teens { .Few } else { .Other }
+        .Polish => if n == 1 { .One } else if tens >= 2 && tens <= 4 && !teens { .Few } else { .Many }
+        .Czech => if n == 1 { .One } else if n >= 2 && n <= 4 { .Few } else { .Other }
+        .Slovenian => if hundreds == 1 { .One } else if hundreds == 2 { .Two } else if hundreds == 3 || hundreds == 4 { .Few } else { .Other }
+        .Lithuanian => if hundreds > 10 && hundreds < 20 || tens == 0 { .Other } else if tens == 1 { .One } else { .Few }
+        .Latvian => if hundreds > 10 && hundreds < 20 || tens == 0 { .Zero } else if tens == 1 { .One } else { .Other }
+        .Romanian => if n == 1 { .One } else if n == 0 || hundreds > 0 && hundreds < 20 { .Few } else { .Other }
+        .Hebrew => if n == 1 { .One } else if n == 2 { .Two } else { .Other }
+        .Arabic => if n == 0 { .Zero } else if n == 1 { .One } else if n == 2 { .Two } else if hundreds >= 3 && hundreds <= 10 { .Few } else if hundreds > 10 { .Many } else { .Other }
+        .Irish => if n == 1 { .One } else if n == 2 { .Two } else if n >= 3 && n <= 6 { .Few } else if n >= 7 && n <= 10 { .Many } else { .Other }
+        .Welsh => match n { 0 => .Zero, 1 => .One, 2 => .Two, 3 => .Few, 6 => .Many, _ => .Other }
+        .Icelandic => if tens == 1 && hundreds != 11 { .One } else { .Other }
+        .Filipino => if n > 0 && n < 4 || tens != 4 && tens != 6 && tens != 9 { .One } else { .Other }
+    }
+}
+
+priv fn is_millions(n: i64) -> bool { n != 0 && n % 1_000_000 == 0 }
+
+/// Adds a whole number to `out`, its thousands parted as `Numerals` says.
+priv fn push_integer(mut out: str, n: i64, separator: str, lone: bool, pairs: bool) {
+    let digits = "${n.abs()}"
+    let len = digits.len()
+    if n < 0 { out.push("-") }
+    for at in 0..len {
+        let left = len - at
+        let parts = if pairs { left == 3 || left > 3 && left % 2 == 1 } else { left % 3 == 0 }
+        if at > 0 && parts && (lone || len > 4) { out.push(separator) }
+        out.push(digits[at..at + 1])
+    }
+}

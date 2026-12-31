@@ -1,0 +1,6 @@
+/// Typed translations: `@derive(Messages)` reads messages while Blood compiles, and nothing is parsed at run time.
+Package {
+    name: "ichor"
+    version: "0.1.0"
+    caps: []
+}

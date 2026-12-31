@@ -1,22 +1,23 @@
 namespace generator
 
-fn read_msg(text: str) -> Vec<(str, str)> fails { Mistake } {
+fn read_msg(text: str) -> Vec<(str, str)> fails { GeneratorError } {
     let texts: Vec<(str, str)> = []
     let section = ""
     let outer: Option<u64> = .None
-    for full_line in text.lines() {
-        let line = full_line.trim()
-        if line.is_empty() { continue }
-        let indent = full_line.len() - full_line.trim_start().len()
-        let is_deeper = indent > (outer ?? indent)
+    for line in text.lines() {
+        let content = line.trim()
+        if content.is_empty() { continue }
+        let indent = line.len() - line.trim_start().len()
+        let continues = outer is .Some(width) && indent > width
         if outer.is_none() { outer = .Some(indent) }
-        if is_deeper {
-            let (key, start) = texts.try_pop() ?? fail .NotALine { line }
-            texts.push((key, "$start\n$line"))
-        } else if try { line.strip_prefix("[")?.strip_suffix("]")? } is .Ok(name) {
+        let is_comment = content.starts_with("#") || content.starts_with("@") || content == "---"
+        if continues {
+            let (key, start) = texts.try_pop() ?? fail .InvalidLine { line: content }
+            texts.push((key, "$start\n$content"))
+        } else if try { content.strip_prefix("[")?.strip_suffix("]")? } is .Ok(name) {
             section = "$name."
-        } else if !(line.starts_with("#") || line.starts_with("@") || line == "---") {
-            let pair = line.split_once("=") ?? fail .NotALine { line }
+        } else if !is_comment {
+            let pair = content.split_once("=") ?? fail .InvalidLine { line: content }
             texts.push(("$section${pair.before.trim()}", pair.after.trim()))
         }
     }

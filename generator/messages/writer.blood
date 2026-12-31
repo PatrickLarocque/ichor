@@ -1,49 +1,63 @@
 namespace generator
 
-struct Enum { name: str, variants: Vec<str>, arms: Vec<str> }
-
 fn write_messages(mut locales: Vec<Locale>) -> str {
-    let enums: Vec<Enum> = []
-    for (name, message) in locales[0].messages.entries_cloned() {
-        if !enums.any({ own => own.name == name.group }) {
-            enums.push(Enum { name: name.group.clone(), variants: [], arms: [] })
+    let names = locales[0].messages.keys_cloned()
+    let groups = [name.group.clone() for name in names]
+    groups.dedup()
+    let enums: Vec<str> = []
+    for group in groups {
+        let variants: Vec<str> = []
+        let arms: Vec<str> = []
+        for name in names {
+            if name.group != group { continue }
+            let message = locales[0].messages.get_cloned(name) ?? continue
+            variants.push("${name.variant}${message.write_types()}")
+            arms.push(".${name.variant}${message.write_values()} => ${write_message(name, mut locales)}")
         }
-        let last = enums.len() - 1
-        let types = braced(["$value: ${message.type_of(value).code()}" for value in message.values.keys()])
-        let values = braced(message.values.keys())
-        enums[last].variants.push("${name.variant}$types")
-        enums[last].arms.push(".${name.variant}$values => ${write_message(name, mut locales)}")
+        enums.push(write_enum(group, variants, arms))
     }
-    std.text.join([own.write() for own in enums], "\n\n")
+    std.text.join(enums, "\n\n")
 }
 
-fn Enum.write(own: Enum) -> str {
-    let Enum { name, variants, arms } = own
-    let body = block(["match message ${block(arms)}"])
+fn write_enum(name: str, variants: Vec<str>, arms: Vec<str>) -> str {
     """
     pub enum $name ${block(variants)}
 
-    pub fn $name.t(message: $name) -> str needs { Internationalization } $body
+    pub fn $name.t(message: $name) -> str needs { Internationalization } {
+        match message ${indented(block(arms))}
+    }
     """
 }
 
-fn braced(fields: Vec<str>) -> str { if fields.is_empty() { "" } else { " { ${list(fields)} }" } }
+fn Message.write_types(message: Message) -> str {
+    let fields = ["$value: ${message.type_of(value).code()}" for value in message.values.keys_cloned()]
+    if fields.is_empty() { "" } else { " { ${list(fields)} }" }
+}
+
+fn Message.write_values(message: Message) -> str {
+    let values = message.values.keys_cloned()
+    if values.is_empty() { "" } else { " { ${list(values)} }" }
+}
 
 fn write_message(name: Name, mut locales: Vec<Locale>) -> str {
-    let codes: Vec<str> = []
     let arms: Vec<str> = []
+    let codes: std.Set<str> = std.Set.new()
     for locale in mut locales {
         let message = locale.messages.get_cloned(name) ?? continue
         let code = message.write(mut locale.texts)
         arms.push(".${locale.name()} => $code")
-        codes.push(code)
+        let _ = codes.insert(code)
     }
-    let most = locales.fold(0u64, { most, locale => std.num.max(most, locale.texts.len()) })
-    for locale in mut locales {
-        for _ in locale.texts.len()..most { locale.texts.push("") }
-    }
-    if codes.all({ code => code == codes[0] }) { return codes[0].clone() }
+    align_texts(mut locales)
+    if codes.len() == 1 { return codes.items_view()[0].clone() }
     "match Internationalization.locale() ${block(arms)}"
+}
+
+fn align_texts(mut locales: Vec<Locale>) {
+    let longest = locales.fold(0u64, { longest, locale => std.num.max(longest, locale.texts.len()) })
+    for locale in mut locales {
+        while locale.texts.len() < longest { locale.texts.push("") }
+    }
 }
 
 fn Message.write(message: Message, mut texts: Vec<str>) -> str {
@@ -55,15 +69,17 @@ fn Message.write(message: Message, mut texts: Vec<str>) -> str {
         let pattern = tuple([key.write() for key in form.keys])
         arms.push("$pattern => ${message.write_form(form, mut texts)}")
     }
-    let subject = tuple([message.write_subject(name) for name in message.selectors])
+    let subject = tuple([message.write_selector(name) for name in message.selectors])
     "match $subject ${block(arms)}"
 }
 
 fn tuple(items: Vec<str>) -> str { if items.len() == 1 { items[0].clone() } else { "(${list(items)})" } }
 
-fn Message.write_subject(message: Message, name: str) -> str {
-    if message.type_of(name) != .Integer { return name.clone() }
-    "($name, Internationalization.locale().language().category($name))"
+fn Message.write_selector(message: Message, name: str) -> str {
+    match message.type_of(name) {
+        .Integer => "($name, Internationalization.locale().rules().category($name))"
+        .Text | .Own(_) => name.clone()
+    }
 }
 
 fn Key.write(key: Key) -> str {
@@ -71,30 +87,28 @@ fn Key.write(key: Key) -> str {
         .Number(number) => "($number, _)"
         .Plural(category) => "(_, .${pascal_case(category.name())})"
         .Variant(name) => ".$name"
-        .Word(word) => quoted(word)
+        .Text(text) => quoted(text)
         .Any => "_"
     }
 }
 
 fn Message.write_form(message: Message, form: Form, mut texts: Vec<str>) -> str {
-    if form.pieces.is_empty() { return quoted("") }
-    let steps: Vec<str> = ["let text = std.text.with_capacity(32)"]
+    let writes: Vec<str> = []
     for piece in form.pieces {
-        let step = match piece {
-            .Words(words) => {
-                texts.push(words.clone())
-                let text = "Internationalization.text(${texts.len() - 1})"
-                if form.pieces.len() == 1 { return text }
-                "text.push($text)"
+        writes.push(match piece {
+            .Text(text) => {
+                let code = "Internationalization.text(${texts.len()})"
+                texts.push(text.clone())
+                if form.pieces.len() == 1 { return code }
+                "text.push($code)"
             }
             .Value(name) => match message.type_of(name) {
                 .Text => "text.push($name)"
-                .Integer => "Internationalization.locale().language().add_integer(mut text, $name)"
+                .Integer => "Internationalization.locale().rules().add_integer(mut text, $name)"
                 .Own(_) => "text.push($name.localize())"
             }
-        }
-        steps.push(step)
+        })
     }
-    steps.push("text")
-    block(steps)
+    if writes.is_empty() { return quoted("") }
+    block(["let text = std.text.with_capacity(32)", lines(writes), "text"])
 }

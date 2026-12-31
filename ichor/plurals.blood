@@ -3,19 +3,19 @@ namespace ichor
 @derive(Copy, Eq, Ord, std.Enum)
 pub enum Category { Zero, One, Two, Few, Many, Other }
 
-@derive(Copy, Eq, std.Name)
-pub enum Family {
+@derive(Copy, Eq)
+pub enum PluralRule {
     Japanese, English, Spanish, French, Hindi, Russian, Croatian, Polish,
     Czech, Slovenian, Lithuanian, Latvian, Romanian, Hebrew, Arabic, Irish,
     Welsh, Icelandic, Filipino
 }
 
-priv fn category(number: i64, family: Family) -> Category {
+pub fn LocaleRules.category(rules: LocaleRules, number: i64) -> Category {
     let n = number.unsigned_abs()
     let last_two = n % 100
     let last_digit = if last_two > 10 && last_two < 20 { 0 } else { n % 10 }
     let is_millions = n != 0 && n % 1_000_000 == 0
-    match family {
+    match rules.plurals {
         .Japanese => .Other
         .English => match n { 1 => .One, _ => .Other }
         .Spanish => match n { 1 => .One, _ if is_millions => .Many, _ => .Other }
@@ -41,4 +41,9 @@ priv fn category(number: i64, family: Family) -> Category {
         .Icelandic => match last_digit { 1 => .One, _ => .Other }
         .Filipino => match n % 10 { 4 | 6 | 9 => .Other, _ => .One }
     }
+}
+
+pub fn LocaleRules.has_category(rules: LocaleRules, category: Category) -> bool {
+    [count for count in 0i64..200].any({ count => rules.category(count) == category })
+        || rules.category(1_000_000) == category
 }

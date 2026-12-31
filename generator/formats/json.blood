@@ -1,20 +1,15 @@
 namespace generator
 
-fn read_json(text: str) -> Vec<(str, str)> fails { Mistake } {
-    let file = std.json.Value.parse(text) catch { bad => fail .BadJson { why: bad.format_in(text) } }
-    let messages: Vec<(str, std.json.Value)> = []
-    for (key, value) in members(file) ?? fail .NotAnObject {
-        match members(value) {
-            .Some(section) => for (name, message) in section {
-                messages.push(("$key.$name", message.clone()))
-            }
-            .None => if key != "$$schema" { messages.push((key.clone(), value.clone())) }
-        }
-    }
+fn read_json(text: str) -> Vec<(str, str)> fails { GeneratorError } {
+    let file = std.json.Value.parse(text) catch { bad => fail .InvalidJson { reason: bad.format_in(text) } }
     let texts: Vec<(str, str)> = []
-    for (key, message) in move messages {
-        let written = message_text(message) ?? fail Mistake.within(.NotAMessage, "`$key`")
-        texts.push((key, written))
+    for (key, value) in members(file) ?? fail .InvalidJsonFile {
+        if key == "$$schema" { continue }
+        if members(value) is .Some(section) {
+            for (name, message) in section { texts.push(("$key.$name", message_text("$key.$name", message)?)) }
+        } else {
+            texts.push((key.clone(), message_text(key, value)?))
+        }
     }
     texts
 }
@@ -24,8 +19,12 @@ fn members(value: std.json.Value) -> Option<Vec<(str, std.json.Value)>> {
     .Some([(keys[at].clone(), values[at].clone()) for at in 0..keys.len()])
 }
 
-fn message_text(message: std.json.Value) -> Option<str> {
-    if message.is_str() { return message.as_str() }
+fn message_text(key: str, message: std.json.Value) -> str fails { GeneratorError } {
+    let error = Box.new(GeneratorError.InvalidJsonMessage)
+    message.as_str() ?? match_text(message) ?? fail .InMessage { key: key.clone(), error }
+}
+
+fn match_text(message: std.json.Value) -> Option<str> {
     let selectors = message.get("match") ?? return .None
     let forms = ""
     for (key, value) in members(message) ?? return .None {

@@ -1,37 +1,44 @@
 namespace ichor
 
-pub struct Language {
-    pub family: Family
-    pub separator: str
-    pub separates_four_digits: bool
+@derive(Copy, Eq)
+pub struct NumberFormat {
+    pub separator: Separator
+    pub grouping: Grouping
 }
 
-pub fn Language.category(language: Language, number: i64) -> Category { category(number, language.family) }
+@derive(Copy, Eq)
+pub enum Separator { Comma, Dot, Space, NarrowSpace, Apostrophe }
 
-pub fn Language.add_integer(language: Language, mut text: str, number: i64) {
-    let Language { family, separator, separates_four_digits } = language
+@derive(Copy, Eq)
+pub enum Grouping { Thousands, ThousandsFromFiveDigits, Indian }
+
+pub fn LocaleRules.add_integer(rules: LocaleRules, mut text: str, number: i64) {
+    let NumberFormat { separator, grouping } = rules.numbers
     if number < 0 { text.push("-") }
-    let digits = number.unsigned_abs()
-    if digits < 1_000 || digits < 10_000 && !separates_four_digits {
-        text.push_u64(digits)
-        return
+    let digits = std.text.show(number.unsigned_abs())
+    let digits_left = digits.len()
+    for digit in digits.chars() {
+        let is_first = digits_left == digits.len()
+        if !is_first && grouping.separates(digits_left, digits.len()) { text.push(separator.text()) }
+        text.push_char(digit)
+        digits_left -= 1
     }
-    let upper_width = if family == .Hindi { 2 } else { 3 }
-    add_groups(mut text, digits / 1_000, upper_width, separator)
-    add_group(mut text, digits % 1_000, 3, separator)
 }
 
-priv fn add_groups(mut text: str, digits: u64, width: u64, separator: str) {
-    let size = if width == 2 { 100 } else { 1_000 }
-    if digits < size {
-        text.push_u64(digits)
-        return
+priv fn Grouping.separates(grouping: Grouping, digits_left: u64, digit_count: u64) -> bool {
+    match grouping {
+        .Thousands => digits_left % 3 == 0
+        .ThousandsFromFiveDigits => digits_left % 3 == 0 && digit_count >= 5
+        .Indian => digits_left == 3 || digits_left > 3 && digits_left % 2 == 1
     }
-    add_groups(mut text, digits / size, width, separator)
-    add_group(mut text, digits % size, width, separator)
 }
 
-priv fn add_group(mut text: str, digits: u64, width: u64, separator: str) {
-    text.push(separator)
-    text.push_u64_pad_start(digits, width, std.text.Char('0'))
+priv fn Separator.text(separator: Separator) -> str {
+    match separator {
+        .Comma => ","
+        .Dot => "."
+        .Space => "\u{a0}"
+        .NarrowSpace => "\u{202f}"
+        .Apostrophe => "'"
+    }
 }

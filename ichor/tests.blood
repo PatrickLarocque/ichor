@@ -42,29 +42,37 @@ test "texts survive the trip to a browser" {
     }
 }
 
-test "the first preference that is spoken is chosen, whatever its case, region or weight" {
-    let spoken: [(str, u64); 3] = [("en", 0), ("fr-CA", 1), ("pt", 2)]
-    verify.property(seed: 3, trials: 300) { mut tape =>
-        let unknown = [["ja", "de-CH", "", "*;q=0.1", "e"][tape.pick(5)].clone() for _ in 0..tape.pick(4)]
-        let wanted = tape.pick(3)
-        let spellings = [["en", "EN-us", "en;q=0.8"], ["fr", "FR-ca", " fr-FR;q=0.9"], ["pt", "pt-BR", "PT ; q=1"]]
-        let written = spellings[wanted][tape.pick(3)].clone()
-        let nobody = std.text.join(unknown, ",")
-        closest(spoken, nobody) == .None && closest(spoken, "$nobody,$written,en,fr") == .Some(wanted)
+test "the first preference that is spoken is chosen" {
+    let spoken: [(str, u64); 4] = [("en", 0), ("fr", 1), ("fr-CA", 2), ("pt", 3)]
+    let examples: [(str, Option<u64>); 9] = [
+        ("fr", .Some(1))
+        ("fr-CA", .Some(2))
+        ("FR_ca", .Some(2))
+        ("fr-CH", .Some(1))
+        ("pt-Latn-BR;q=0.9, en", .Some(3))
+        ("ja, de-CH, en-US;q=0.5, fr", .Some(0))
+        ("*, pt", .Some(3))
+        ("ja", .None)
+        ("", .None)
+    ]
+    for (preferences, expected) in examples {
+        assert closest(spoken, preferences) == expected
     }
 }
 
-test "a number keeps its digits, and only its first group is short" {
+test "a locale tag has a language, a script and a territory" {
+    assert LocaleTag.parse("zh_hant-tw") == LocaleTag { language: "zh", script: "hant", territory: "TW" }
+    assert LocaleTag.parse("es-419") == LocaleTag { language: "es", script: "", territory: "419" }
+    assert LocaleTag.parse("en-u-nu-latn") == LocaleTag { language: "en", script: "", territory: "" }
+}
+
+test "a written number keeps its digits" {
+    let rules = [rules_for(tag) for tag in ["en", "es", "hi"]]
     verify.property(seed: 4, trials: 1000) { mut tape =>
         tape.bias_edges = true
         let number = tape.draw<i64>()
-        let family: Family = if tape.bool() { .Hindi } else { .English }
-        let language = Language { family, separator: ",", separates_four_digits: tape.bool() }
-        let form = language.category(number)
         let written = ""
-        language.add_integer(mut written, number)
-        let groups = written.split(",")
-        let last_is_full = groups.len() == 1 || groups[groups.len() - 1].len() == 3
-        (form == .One || form == .Other) && written.replace(",", "") == "$number" && last_is_full
+        rules[tape.pick(rules.len())].add_integer(mut written, number)
+        written.replace(",", "").replace(".", "") == "$number"
     }
 }

@@ -5,7 +5,12 @@ struct Source { file: str, group: str, tag: str, text: str }
 @derive(Eq, Ord)
 struct Name { group: str, variant: str }
 
-struct Locale { tag: str, language: ichor.Language, messages: std.BTreeMap<Name, Message>, texts: Vec<str> }
+struct Locale {
+    tag: str
+    rules: ichor.LocaleRules
+    messages: std.BTreeMap<Name, Message>
+    texts: Vec<str>
+}
 
 fn Source.new(file: str, move text: str) -> Source {
     let stem = file.strip_suffix(".json") ?? (file.strip_suffix(".msg") ?? file.clone())
@@ -13,63 +18,60 @@ fn Source.new(file: str, move text: str) -> Source {
     Source { file: file.clone(), group: name.before, tag: name.after.replace("_", "-"), text }
 }
 
-fn read_locales(sources: Vec<Source>) -> Vec<Locale> fails { Mistake } {
-    if sources.is_empty() { fail .NoFiles }
+fn read_locales(sources: Vec<Source>) -> Vec<Locale> fails { GeneratorError } {
+    if sources.is_empty() { fail .MissingFiles }
     let tags = [source.tag.clone() for source in sources]
     tags.sort()
     tags.dedup()
-    let locales = [read_locale(tag, sources.filter({ source => source.tag == tag }))? for tag in tags]
-    for other in locales[1..] {
-        locales[0].check_against(other)?
-        other.check_against(locales[0])?
+    let locales = [read_locale(tag, sources)? for tag in tags]
+    for locale in locales {
+        locale.check_same_messages(locales[0])?
+        locales[0].check_same_messages(locale)?
     }
     locales
 }
 
-fn read_locale(tag: str, sources: Vec<Source>) -> Locale fails { Mistake } {
-    let language = language_of(tag) ?? fail .UnknownLanguage { tag: tag.clone() }
-    let messages: std.BTreeMap<Name, Message> = std.BTreeMap.new()
+fn read_locale(tag: str, sources: Vec<Source>) -> Locale fails { GeneratorError } {
+    let rules = ichor.find_rules(tag) ?? fail .UnknownLanguage { tag: tag.clone() }
+    let locale = Locale { tag: tag.clone(), rules, messages: std.BTreeMap.new(), texts: [] }
     for source in sources {
-        source.read(language, mut messages) catch { mistake => fail mistake.within(source.file) }
+        if source.tag != tag { continue }
+        locale.read(source) catch { error => fail .InFile { file: source.file.clone(), error: Box.new(error) } }
     }
-    Locale { tag: tag.clone(), language, messages, texts: [] }
+    locale
 }
 
-fn Source.read(
-    source: Source,
-    language: ichor.Language,
-    mut messages: std.BTreeMap<Name, Message>,
-) fails { Mistake } {
+fn Locale.read(mut locale: Locale, source: Source) fails { GeneratorError } {
     let texts = if source.file.ends_with(".json") { read_json(source.text)? } else { read_msg(source.text)? }
     for (key, text) in move texts {
         let path = key.rsplit_once(".") ?? std.text.Pair { before: source.group.clone(), after: key.clone() }
         let name = Name { group: type_name(path.before)?, variant: type_name(path.after)? }
-        let message = read_message(text, language) catch { mistake => fail mistake.within("`$key`") }
-        if messages.replace(name, message).is_some() { fail .RepeatedMessage { key } }
+        let message = read_message(text, locale.rules) catch {
+            error => fail .InMessage { key, error: Box.new(error) }
+        }
+        if locale.messages.replace(name, message).is_some() { fail .DuplicateMessage { key } }
     }
 }
 
-fn Locale.check_against(locale: Locale, other: Locale) fails { Mistake } {
-    let (has, lacks) = (locale.tag.clone(), other.tag.clone())
+fn Locale.check_same_messages(locale: Locale, other: Locale) fails { GeneratorError } {
     for (name, message) in locale.messages.entries_cloned() {
         let key = "${name.group}.${name.variant}"
-        let same = other.messages.get_cloned(name) ?? fail .MissingMessage { key, tag: lacks }
-        for value in message.values.keys() {
-            let ty = message.type_of(value)
-            if same.values.contains(value) && same.type_of(value) == ty { continue }
-            fail .DifferentValue { key, value: "$value: ${ty.code()}", has, lacks }
+        let same = other.messages.get_cloned(name) ?? fail .MissingMessage { key, tag: other.tag.clone() }
+        let (values, other_values) = (message.write_types(), same.write_types())
+        if values != other_values {
+            fail .DifferentValues { key, tag: locale.tag.clone(), values, other_tag: other.tag.clone(), other_values }
         }
     }
 }
 
 fn is_name(text: str) -> bool {
-    let end = std.text.skip_bytes(text, 0, { byte => std.text.is_ascii_alnum(byte) || byte == '_' })
-    !text.is_empty() && std.text.is_ascii_alpha(text.byte(0)) && end == text.len()
+    let is_word = std.bytes.of_str(text).all({ byte => std.text.is_ascii_alnum(byte) || byte == '_' })
+    is_word && !text.is_empty() && std.text.is_ascii_alpha(text.byte(0))
 }
 
-fn type_name(key: str) -> str fails { Mistake } {
+fn type_name(key: str) -> str fails { GeneratorError } {
     let name = pascal_case(key)
-    if is_name(name) { name } else { fail .BadName { name: key.clone() } }
+    if is_name(name) { name } else { fail .InvalidName { name: key.clone() } }
 }
 
 fn pascal_case(key: str) -> str {
@@ -77,8 +79,7 @@ fn pascal_case(key: str) -> str {
     let starts_word = true
     for letter in key.chars() {
         let is_break = letter == '-' || letter == '_' || letter == '.'
-        let written = if starts_word { std.text.upper_char(letter) } else { letter }
-        if !is_break { std.text.push_char(mut name, written) }
+        if !is_break { name.push_char(if starts_word { std.text.upper_char(letter) } else { letter }) }
         starts_word = is_break
     }
     name

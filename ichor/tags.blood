@@ -1,0 +1,37 @@
+namespace ichor
+
+@derive(Eq)
+pub struct LocaleTag {
+    pub language: str
+    pub script: str
+    pub territory: str
+}
+
+// In a BCP 47 tag, a script has four letters, a territory has two letters or three digits, and a single
+// letter starts an extension.
+pub fn LocaleTag.parse(text: str) -> LocaleTag {
+    let tag = LocaleTag { language: "", script: "", territory: "" }
+    let parts = std.text.ascii_lower_str(text).replace("_", "-").split("-")
+    for part in move parts {
+        match part.len() {
+            _ if tag.language.is_empty() => tag.language = part
+            4 => tag.script = part
+            2 | 3 => tag.territory = std.text.ascii_upper_str(part)
+            _ => return tag
+        }
+    }
+    tag
+}
+
+pub fn closest<Locale: Copy>(locales: [(str, Locale)], preferences: str) -> Option<Locale> {
+    for preference in preferences.split(",") {
+        let wanted = LocaleTag.parse(preference.split(";")[0].trim())
+        for (tag, locale) in locales {
+            if LocaleTag.parse(tag) == wanted { return .Some(locale) }
+        }
+        for (tag, locale) in locales {
+            if LocaleTag.parse(tag).language == wanted.language { return .Some(locale) }
+        }
+    }
+    .None
+}

@@ -1,29 +1,31 @@
 namespace generator
 
 @derive(Eq)
-enum Type { Text, Integer, Own(str) }
+enum ValueType { Text, Integer, Own(str) }
 
 @derive(Eq, Ord)
-enum Key { Number(i64), Word(str), Variant(str), Plural(ichor.Category), Any }
+enum Key { Number(i64), Text(str), Variant(str), Plural(ichor.Category), Any }
 
 @derive(Eq)
-enum Piece { Words(str), Value(str) }
+enum Piece { Text(str), Value(str) }
 
 struct Form { keys: Vec<Key>, pieces: Vec<Piece> }
 
-struct Message { values: Map<str, Option<Type>>, selectors: Vec<str>, forms: Vec<Form> }
+struct Message { values: std.BTreeMap<str, Option<ValueType>>, selectors: Vec<str>, forms: Vec<Form> }
 
-fn Message.type_of(message: Message, name: str) -> Type { (message.values.lookup(name) ?? .None) ?? .Text }
+fn Message.type_of(message: Message, value: str) -> ValueType {
+    (message.values.get_cloned(value) ?? .None) ?? .Text
+}
 
-fn Type.named(function: str) -> Type fails { Mistake } {
-    match function {
+fn ValueType.named(name: str) -> ValueType fails { GeneratorError } {
+    match name {
         "string" => .Text
         "integer" => .Integer
-        _ if function.contains(".") => .Own(function.clone())
-        _ => fail .UnknownFunction { name: function.clone() }
+        _ if name.contains(".") => .Own(name.clone())
+        _ => fail .UnknownType { name: name.clone() }
     }
 }
 
-fn Type.code(ty: Type) -> str {
+fn ValueType.code(ty: ValueType) -> str {
     match ty { .Text => "str", .Integer => "i64", .Own(name) => name.clone() }
 }

@@ -1,0 +1,83 @@
+namespace ichor
+
+@derive(Copy, Eq)
+pub struct LocaleRules {
+    pub plurals: PluralRule
+    pub numbers: NumberFormat
+}
+
+pub const DEFAULT_RULES: LocaleRules = LocaleRules {
+    plurals: .Japanese
+    numbers: NumberFormat { separator: .Comma, grouping: .Thousands }
+}
+
+pub fn rules_for(tag: str) -> LocaleRules { find_rules(tag) ?? DEFAULT_RULES }
+
+pub fn find_rules(tag: str) -> Option<LocaleRules> {
+    let LocaleTag { language, territory, .. } = LocaleTag.parse(tag)
+    let local = "$language-$territory"
+    let plurals = plural_rule(local) ?? (plural_rule(language) ?? return .None)
+    let numbers = number_format(local) ?? (number_format(language) ?? return .None)
+    .Some(LocaleRules { plurals, numbers })
+}
+
+priv fn plural_rule(tag: str) -> Option<PluralRule> {
+    .Some(match tag {
+        "id" | "ja" | "ko" | "th" | "vi" | "zh" => .Japanese
+        "bg" | "da" | "de" | "el" | "en" | "et" | "fi" | "hu" | "nb" | "nl" | "no" | "sv" | "sw" | "tr" => .English
+        "ca" | "es" | "it" | "pt-PT" => .Spanish
+        "fr" | "pt" => .French
+        "gu" | "hi" => .Hindi
+        "ru" | "uk" => .Russian
+        "bs" | "hr" | "sr" => .Croatian
+        "pl" => .Polish
+        "cs" | "sk" => .Czech
+        "sl" => .Slovenian
+        "lt" => .Lithuanian
+        "lv" => .Latvian
+        "ro" => .Romanian
+        "he" => .Hebrew
+        "ar" => .Arabic
+        "ga" => .Irish
+        "cy" => .Welsh
+        "is" => .Icelandic
+        "fil" => .Filipino
+        _ => return .None
+    })
+}
+
+priv fn number_format(tag: str) -> Option<NumberFormat> {
+    let (separator, grouping): (Separator, Grouping) = match tag {
+        "ar" | "cy" | "en" | "fil" | "ga" | "he" | "ja" | "ko" | "sw" | "th" | "zh"
+        | "es-419" | "es-BR" | "es-BZ" | "es-CU" | "es-DO" | "es-GT" | "es-HN" | "es-MX"
+        | "es-NI" | "es-PA" | "es-PE" | "es-PR" | "es-SV" | "es-US" => (.Comma, .Thousands)
+
+        "gu" | "hi" | "en-IN" => (.Comma, .Indian)
+
+        "bs" | "ca" | "da" | "de" | "el" | "hr" | "id" | "is" | "nl" | "pt" | "ro" | "sr" | "tr" | "vi"
+        | "ar-DZ" | "ar-LB" | "ar-LY" | "ar-MA" | "ar-MR" | "ar-TN"
+        | "en-AT" | "en-BE" | "en-DE" | "en-DK" | "en-ES" | "en-ID" | "en-IT" | "en-NL" | "en-PL" | "en-RO" | "en-SI"
+        | "es-AR" | "es-BO" | "es-CL" | "es-CO" | "es-EC" | "es-PY" | "es-UY" | "es-VE"
+        | "fr-LU" | "fr-MA" | "sw-CD" => (.Dot, .Thousands)
+
+        "es" | "it" | "sl" => (.Dot, .ThousandsFromFiveDigits)
+
+        "cs" | "fi" | "lt" | "nb" | "no" | "ru" | "sk" | "sv" | "uk"
+        | "de-AT" | "es-CR" | "fr-CA" | "pt-AO"
+        | "en-CZ" | "en-EE" | "en-FI" | "en-HU" | "en-LT" | "en-LV"
+        | "en-NO" | "en-PT" | "en-SE" | "en-SK" | "en-UA" | "en-ZA" => (.Space, .Thousands)
+
+        "bg" | "et" | "hu" | "lv" | "pl" | "ru-UA"
+        | "pt-CH" | "pt-CV" | "pt-GQ" | "pt-GW" | "pt-LU"
+        | "pt-MO" | "pt-MZ" | "pt-PT" | "pt-ST" | "pt-TL" => (.Space, .ThousandsFromFiveDigits)
+
+        "fr" | "en-FR" | "en-GE" => (.NarrowSpace, .Thousands)
+
+        "de-CH" | "de-LI" | "en-CH" | "fr-CH" => (.Apostrophe, .Thousands)
+
+        "it-CH" => (.Apostrophe, .ThousandsFromFiveDigits)
+
+        _ => return .None
+    }
+    .Some(NumberFormat { separator, grouping })
+}

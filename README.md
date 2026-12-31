@@ -38,8 +38,8 @@ A JSON file uses the MF2 syntax for values, and an object with `match` in place 
 }
 ```
 
-The `$schema` line is optional. With it, your editor completes the file and marks mistakes as you type. Ichor checks every
-file with or without it, and a mistake stops the Blood compile.
+The `$schema` line is optional. With it, your editor completes the file and marks errors as you type. Ichor checks every
+file with or without it, and an error stops the Blood compile.
 
 | Value | Type in Blood |
 | --- | --- |

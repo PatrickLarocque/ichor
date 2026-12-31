@@ -9,57 +9,69 @@ pub fn main() -> u8 {
             std.sys.Stdio.eprintln("name the folder that has the .msg or .json files")
             return 1
         }
-        let reported = ""
+        let folder = args[0]
+        if !args.contains("--watch") {
+            let error = update(folder) ?? return 0
+            std.sys.Stdio.eprintln(error)
+            return 1
+        }
+        let last_error: Option<str> = .None
         while true {
-            let problem = write_folder(args[0])
-            if !problem.is_empty() && problem != reported { std.sys.Stdio.eprintln(problem) }
-            if !args.contains("--watch") { return if problem.is_empty() { 0 } else { 1 } }
-            reported = problem
+            let error = update(folder)
+            if error is .Some(text) && error != last_error { std.sys.Stdio.eprintln(text) }
+            last_error = error
             std.time.sleep(std.time.millis(200))
         }
         0
     }
 }
 
-fn write_folder(folder: str) -> str needs { std.sys.Fs, std.sys.Stdio } {
-    try { update(folder)?; "" } catch {
-        std.sys.IoError { path, .. } => "$path cannot be read or written"
-        std.Malformed { .. } => "$folder has a file that is not UTF-8"
-        mistake => "$folder: ${mistake.describe()}"
+fn update(folder: str) -> Option<str> needs { std.sys.Fs, std.sys.Stdio } {
+    try { write_folder(folder)?; .None } catch {
+        std.sys.IoError { path, .. } => .Some("$path cannot be read or written")
+        std.Malformed { .. } => .Some("$folder has a file that is not UTF-8")
+        error => .Some("$folder: ${error.message()}")
     }
 }
 
-fn update(folder: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, Mistake } {
+fn write_folder(
+    folder: str,
+) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, GeneratorError } {
+    let sources: Vec<Source> = []
+    let namespace_name: Option<str> = .None
+    let old_code = ""
     let files = [entry.name.clone() for entry in std.sys.Fs.list(folder)? if !entry.hidden]
     files.sort()
-    let sources: Vec<Source> = []
-    let namespace_name = ""
     for file in files {
-        if file == GENERATED_FILE { continue }
-        let path = std.path.join(folder, file)
-        if file.ends_with(".msg") || file.ends_with(".json") {
-            sources.push(Source.new(file, std.sys.Fs.read_text(path)?))
-        } else if file.ends_with(".blood") && namespace_name.is_empty() {
-            namespace_name = namespace_of(std.sys.Fs.read_text(path)?)
+        let is_message_file = file.ends_with(".msg") || file.ends_with(".json")
+        if !is_message_file && !file.ends_with(".blood") { continue }
+        let text = std.sys.Fs.read_text(std.path.join(folder, file))?
+        if is_message_file {
+            sources.push(Source.new(file, text))
+        } else if file == GENERATED_FILE {
+            old_code = text
+        } else if namespace_name.is_none() {
+            namespace_name = find_namespace(text)
         }
     }
-    if namespace_name.is_empty() { fail .NoNamespace }
-    let path = std.path.join(folder, GENERATED_FILE)
-    let is_written = std.sys.Fs.exists(path)?
-    let old = if is_written { std.sys.Fs.read_text(path)? } else { "namespace $namespace_name\n" }
-    let result = try generate(namespace_name, sources)
-    let new = match result {
+    let name = namespace_name ?? fail .MissingNamespace
+    let result = try generate(name, sources)
+    let new_code = match result {
         .Ok(code) => code.clone()
-        .Err(mistake) => with_mistake(old, mistake)
+        .Err(error) if old_code.is_empty() => with_error("namespace $name\n", error)
+        .Err(error) => with_error(old_code, error)
     }
-    if new != old {
-        std.sys.write_text(path, new)?
+    if new_code != old_code {
+        let path = std.path.join(folder, GENERATED_FILE)
+        std.sys.write_text(path, new_code)?
         std.sys.Stdio.eprintln("wrote $path")
     }
     let _ = result?
 }
 
-fn namespace_of(code: str) -> str {
-    let line = code.lines().find({ line => line.starts_with("namespace ") }) ?? return ""
-    (line.strip_prefix("namespace ") ?? line).trim()
+fn find_namespace(code: str) -> Option<str> {
+    for line in code.lines() {
+        if try { line.strip_prefix("namespace ")? } is .Ok(name) { return .Some(name.trim()) }
+    }
+    .None
 }

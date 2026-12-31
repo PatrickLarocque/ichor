@@ -37,18 +37,3 @@ pub fn Locales.texts<Locale: Copy + Eq>(locales: Locales<Locale>) -> view Texts<
     let active = locales.loaded.find_index({ texts => texts.locale == locales.active })
     locales.loaded[active ?? 0]
 }
-
-pub fn closest<Locale: Copy>(locales: [(str, Locale)], preferences: str) -> Option<Locale> {
-    for preference in preferences.split(",") {
-        let wanted = preference.split(";")[0].trim()
-        for (tag, locale) in locales {
-            if std.text.eq_ignore_ascii_case(tag, wanted) { return .Some(locale) }
-        }
-        for (tag, locale) in locales {
-            if std.text.eq_ignore_ascii_case(language_of(tag), language_of(wanted)) { return .Some(locale) }
-        }
-    }
-    .None
-}
-
-priv fn language_of(tag: str) -> str { tag.split("-")[0].clone() }

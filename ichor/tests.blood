@@ -2,10 +2,12 @@ namespace ichor
 
 const LETTERS: [str; 8] = ["a", "é", " ", "\"", "\\", "{", "\n", "$$"]
 
-priv fn any_text(mut tape: std.Tape) -> str { std.text.join([LETTERS[tape.pick(8)].clone() for _ in 0..tape.pick(6)], "") }
+priv fn any_text(mut tape: std.Tape) -> str {
+    std.text.join([LETTERS[tape.pick(8)].clone() for _ in 0..tape.pick(6)], "")
+}
 
 priv fn any_texts(mut tape: std.Tape, locale: u64, shape: u64) -> Texts<u64> {
-    Texts { locale, shape, whole: [any_text(mut tape) for _ in 0..3], parts: [any_text(mut tape) for _ in 0..3] }
+    Texts { locale, shape, texts: [any_text(mut tape) for _ in 0..3] }
 }
 
 test "the active locale is the last one asked for whose texts are there" {
@@ -25,7 +27,8 @@ test "the active locale is the last one asked for whose texts are there" {
                 if shape == 1 { loaded.push(locale) }
             }
             if loaded.contains(asked) { active = asked }
-            holds = holds && locales.active == active && locales.texts().locale == active && locales.texts().shape == 1
+            let texts = locales.texts()
+            holds = holds && locales.active == active && texts.locale == active && texts.shape == 1
         }
         holds
     }
@@ -34,8 +37,8 @@ test "the active locale is the last one asked for whose texts are there" {
 test "texts survive the trip to a browser" {
     verify.property(seed: 2, trials: 300) { mut tape =>
         let sent = any_texts(mut tape, tape.pick(4), 1)
-        let received: Texts<u64> = std.json.decode(std.json.encode(sent)) catch { std.json.Bad { .. } => return false }
-        received.locale == sent.locale && received.whole == sent.whole && received.parts == sent.parts
+        let received: Option<Texts<u64>> = try { std.json.decode(std.json.encode(sent))? }
+        received is .Some(texts) && texts.locale == sent.locale && texts.texts == sent.texts
     }
 }
 
@@ -44,7 +47,8 @@ test "the first preference that is spoken is chosen, whatever its case, region o
     verify.property(seed: 3, trials: 300) { mut tape =>
         let unknown = [["ja", "de-CH", "", "*;q=0.1", "e"][tape.pick(5)].clone() for _ in 0..tape.pick(4)]
         let wanted = tape.pick(3)
-        let written = [["en", "EN-us", "en;q=0.8"], ["fr", "FR-ca", " fr-FR;q=0.9"], ["pt", "pt-BR", "PT ; q=1"]][wanted][tape.pick(3)].clone()
+        let spellings = [["en", "EN-us", "en;q=0.8"], ["fr", "FR-ca", " fr-FR;q=0.9"], ["pt", "pt-BR", "PT ; q=1"]]
+        let written = spellings[wanted][tape.pick(3)].clone()
         let nobody = std.text.join(unknown, ",")
         closest(spoken, nobody) == .None && closest(spoken, "$nobody,$written,en,fr") == .Some(wanted)
     }
@@ -59,6 +63,7 @@ test "a number keeps its digits, and only its first group is short" {
         let written = ""
         add_integer(mut written, number, ",", family, tape.bool())
         let groups = written.split(",")
-        (form == .One || form == .Other) && written.replace(",", "") == "$number" && (groups.len() == 1 || groups[groups.len() - 1].len() == 3)
+        let last_is_full = groups.len() == 1 || groups[groups.len() - 1].len() == 3
+        (form == .One || form == .Other) && written.replace(",", "") == "$number" && last_is_full
     }
 }

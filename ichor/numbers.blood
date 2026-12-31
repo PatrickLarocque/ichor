@@ -1,17 +1,34 @@
 namespace ichor
 
-pub fn add_integer(mut text: str, number: i64, separator: str, family: Family, separates_four_digits: bool) {
-    let digits = number.unsigned_abs()
+pub fn add_integer(
+    mut text: str,
+    number: i64,
+    separator: str,
+    family: Family,
+    separates_four_digits: bool,
+) {
     if number < 0 { text.push("-") }
-    if digits < 1000 || digits < 10_000 && !separates_four_digits { text.push_u64(digits); return }
-    add_groups(mut text, digits / 1000, if family == .Hindi { 100 } else { 1000 }, separator)
-    text.push(separator)
-    text.push_u64_pad_start(digits % 1000, 3, std.text.Char('0'))
+    let digits = number.unsigned_abs()
+    if digits < 1_000 || digits < 10_000 && !separates_four_digits {
+        text.push_u64(digits)
+        return
+    }
+    let upper_width = if family == .Hindi { 2 } else { 3 }
+    add_groups(mut text, digits / 1_000, upper_width, separator)
+    add_group(mut text, digits % 1_000, 3, separator)
 }
 
-priv fn add_groups(mut text: str, digits: u64, size: u64, separator: str) {
-    if digits < size { text.push_u64(digits); return }
-    add_groups(mut text, digits / size, size, separator)
+priv fn add_groups(mut text: str, digits: u64, width: u64, separator: str) {
+    let size = if width == 2 { 100 } else { 1_000 }
+    if digits < size {
+        text.push_u64(digits)
+        return
+    }
+    add_groups(mut text, digits / size, width, separator)
+    add_group(mut text, digits % size, width, separator)
+}
+
+priv fn add_group(mut text: str, digits: u64, width: u64, separator: str) {
     text.push(separator)
-    text.push_u64_pad_start(digits % size, if size == 100 { 2 } else { 3 }, std.text.Char('0'))
+    text.push_u64_pad_start(digits, width, std.text.Char('0'))
 }

@@ -1,0 +1,84 @@
+namespace generator
+
+struct Source { file: str, group: str, tag: str, text: str }
+
+@derive(Eq, Ord)
+struct Name { group: str, variant: str }
+
+struct Locale { tag: str, language: Language, messages: std.BTreeMap<Name, Message>, texts: Vec<str> }
+
+fn Source.new(file: str, move text: str) -> Source {
+    let parts = file.split(".")
+    let group = if parts.len() == 2 { "messages" } else { parts[0].clone() }
+    Source { file: file.clone(), group, tag: parts[parts.len() - 2].replace("_", "-"), text }
+}
+
+fn read_locales(sources: Vec<Source>) -> Vec<Locale> fails { Mistake } {
+    if sources.is_empty() { fail .NoFiles }
+    let tags = [source.tag.clone() for source in sources]
+    tags.sort()
+    tags.dedup()
+    let locales = [read_locale(tag, sources.filter({ source => source.tag == tag }))? for tag in tags]
+    for other in locales[1..] {
+        locales[0].check_against(other)?
+        other.check_against(locales[0])?
+    }
+    locales
+}
+
+fn read_locale(tag: str, sources: Vec<Source>) -> Locale fails { Mistake } {
+    let language = language_of(tag) ?? fail .UnknownLanguage { tag: tag.clone() }
+    let messages: std.BTreeMap<Name, Message> = std.BTreeMap.new()
+    for source in sources {
+        source.read(language, mut messages) catch { mistake => fail mistake.within(source.file) }
+    }
+    Locale { tag: tag.clone(), language, messages, texts: [] }
+}
+
+fn Source.read(
+    source: Source,
+    language: Language,
+    mut messages: std.BTreeMap<Name, Message>,
+) fails { Mistake } {
+    let texts = if source.file.ends_with(".json") { read_json(source.text)? } else { read_msg(source.text)? }
+    for (key, text) in move texts {
+        let path = key.rsplit_once(".") ?? std.text.Pair { before: source.group.clone(), after: key.clone() }
+        let name = Name { group: type_name(path.before)?, variant: type_name(path.after)? }
+        let message = read_message(text, language) catch { mistake => fail mistake.within("`$key`") }
+        if messages.replace(name, message).is_some() { fail .RepeatedMessage { key } }
+    }
+}
+
+fn Locale.check_against(locale: Locale, other: Locale) fails { Mistake } {
+    let (has, lacks) = (locale.tag.clone(), other.tag.clone())
+    for (name, message) in locale.messages.entries_cloned() {
+        let key = "${name.group}.${name.variant}"
+        let same = other.messages.get_cloned(name) ?? fail .MissingMessage { key, tag: lacks }
+        for (value, ty) in message.values.entries() {
+            if same.values.lookup(value) is .Some(own) && own == ty { continue }
+            fail .DifferentValue { key, value: "$value: ${ty.code()}", has, lacks }
+        }
+    }
+}
+
+fn is_name(text: str) -> bool {
+    let end = std.text.skip_bytes(text, 0, { byte => std.text.is_ascii_alnum(byte) || byte == '_' })
+    !text.is_empty() && std.text.is_ascii_alpha(text.byte(0)) && end == text.len()
+}
+
+fn type_name(key: str) -> str fails { Mistake } {
+    let name = pascal_case(key)
+    if is_name(name) { name } else { fail .BadName { name: key.clone() } }
+}
+
+fn pascal_case(key: str) -> str {
+    let name = ""
+    let starts_word = true
+    for letter in key.chars() {
+        let is_break = letter == '-' || letter == '_' || letter == '.'
+        let written = if starts_word { std.text.upper_char(letter) } else { letter }
+        if !is_break { std.text.push_char(mut name, written) }
+        starts_word = is_break
+    }
+    name
+}

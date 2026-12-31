@@ -1,0 +1,138 @@
+namespace generator
+
+struct Reader { text: str, at: u64, language: Language, message: Message }
+
+fn read_message(text: str, language: Language) -> Message fails { Mistake } {
+    let is_quoted = text.starts_with(".") || text.starts_with("{{")
+    let reader = Reader {
+        text: if is_quoted { text.clone() } else { "{{$text}}" }
+        at: 0
+        language: language.clone()
+        message: Message { values: Map.new(), selectors: [], forms: [] }
+    }
+    while reader.takes(".input") {
+        let _ = reader.read_placeholder()?
+        reader.skip_space()
+    }
+    if reader.takes(".match") { reader.read_match()? } else { reader.read_form([])? }
+    if !reader.is_done() { fail reader.expected("the end") }
+    reader.message
+}
+
+fn Reader.read_match(mut reader: Reader) fails { Mistake } {
+    reader.skip_space()
+    while reader.sees("$$") || reader.message.selectors.is_empty() {
+        let name = reader.read_variable()?
+        reader.message.selectors.push(name)
+    }
+    while !reader.is_done() {
+        let keys = reader.read_keys()?
+        reader.read_form(keys)?
+    }
+    for at in 0..reader.message.selectors.len() {
+        let name = reader.message.selectors[at].clone()
+        let has_fallback = reader.message.forms.any({ form => form.keys[at] == .Any })
+        let is_complete = reader.message.type_of(name) is .Own(_) && !reader.message.forms.is_empty()
+        if !has_fallback && !is_complete { fail .NoFallback { name } }
+    }
+}
+
+fn Reader.read_keys(mut reader: Reader) -> Vec<Key> fails { Mistake } {
+    let end = reader.text.find_from("{{", reader.at) ?? fail reader.expected("`{{`")
+    let words = reader.take_to(end).split_whitespace()
+    let selectors = reader.message.selectors.clone()
+    if words.len() != selectors.len() { fail .KeyCount { keys: std.text.join(words, " ") } }
+    [reader.read_key(words[at], reader.message.type_of(selectors[at]))? for at in 0..words.len()]
+}
+
+fn Reader.read_key(reader: Reader, key: str, ty: Type) -> Key fails { Mistake } {
+    if key == "*" { return .Any }
+    if ty is .Own(_) { return .Variant(type_name(key)?) }
+    if ty == .Text { return .Word(key.clone()) }
+    let number: Option<i64> = try { std.text.parse_i64(key)? }
+    if number is .Some(number) { return .Number(number) }
+    let category = ichor.Category.from_name(key) ?? fail .BadNumberKey { key: key.clone() }
+    if reader.language.uses(category) { .Plural(category) } else { fail .BadNumberKey { key: key.clone() } }
+}
+
+fn Reader.read_form(mut reader: Reader, move keys: Vec<Key>) fails { Mistake } {
+    reader.expect("{{")?
+    let pieces: Vec<Piece> = []
+    while !reader.is_done() && !reader.sees("}}") {
+        if reader.sees("}") { fail .BadEscape }
+        let is_value = reader.sees("{")
+        pieces.push(if is_value { .Value(reader.read_placeholder()?) } else { .Words(reader.read_words()?) })
+    }
+    reader.expect("}}")?
+    reader.skip_space()
+    reader.message.forms.push(Form { keys, pieces })
+}
+
+fn Reader.read_words(mut reader: Reader) -> str fails { Mistake } {
+    let words = ""
+    while !reader.is_done() && !reader.sees("{") && !reader.sees("}") {
+        words.push(reader.take_until({ byte => byte == '{' || byte == '}' || byte == '\\' }))
+        if !reader.takes("\\") { continue }
+        let mark = ["\\", "{", "}", "|"].find({ mark => reader.sees(mark) }) ?? fail .BadEscape
+        words.push(reader.take_to(reader.at + mark.len()))
+    }
+    words
+}
+
+fn Reader.read_placeholder(mut reader: Reader) -> str fails { Mistake } {
+    reader.skip_space()
+    reader.expect("{")?
+    reader.skip_space()
+    let name = reader.read_variable()?
+    reader.expect("}")?
+    name
+}
+
+fn Reader.read_variable(mut reader: Reader) -> str fails { Mistake } {
+    reader.expect("$$")?
+    let name = reader.read_name()?
+    if !is_name(name) { fail .BadName { name } }
+    let known = reader.message.values.lookup(name)
+    let ty = if reader.takes(":") { Type.named(reader.read_name()?)? } else { known.clone() ?? .Text }
+    let first = known ?? ty.clone()
+    if first != ty { fail .TwoTypes { name, first, second: ty } }
+    reader.message.values.insert(name.clone(), ty)
+    name
+}
+
+fn Reader.read_name(mut reader: Reader) -> str fails { Mistake } {
+    let name = reader.take_until({ byte => byte <= ' ' || std.bytes.of_str("{}$$:|\\").contains(byte) })
+    if name.is_empty() { fail reader.expected("a name") }
+    reader.skip_space()
+    name
+}
+
+fn Reader.is_done(reader: Reader) -> bool { reader.at == reader.text.len() }
+
+fn Reader.sees(reader: Reader, mark: str) -> bool { reader.text.matches_at(reader.at, mark) }
+
+fn Reader.takes(mut reader: Reader, mark: str) -> bool {
+    let found = reader.sees(mark)
+    if found { reader.at += mark.len() }
+    found
+}
+
+fn Reader.take_to(mut reader: Reader, end: u64) -> str {
+    let start = reader.at
+    reader.at = end
+    reader.text[start..end].clone()
+}
+
+fn Reader.take_until(mut reader: Reader, ends: u8 -> bool) -> str {
+    reader.take_to(std.text.find_byte_from(reader.text, reader.at, ends) ?? reader.text.len())
+}
+
+fn Reader.skip_space(mut reader: Reader) { let _ = reader.take_until({ byte => byte > ' ' }) }
+
+fn Reader.expect(mut reader: Reader, mark: str) fails { Mistake } {
+    if !reader.takes(mark) { fail reader.expected("`$mark`") }
+}
+
+fn Reader.expected(reader: Reader, what: str) -> Mistake {
+    .Expected { what: what.clone(), rest: reader.text[reader.at..].clone() }
+}

@@ -6,36 +6,56 @@ pub enum Locale { En, Fr }
 
 pub const LOCALES: [(str, Locale); 2] = [("en", .En), ("fr", .Fr)]
 
-pub fn Locale.tag(locale: Locale) -> str { match locale { .En => "en", .Fr => "fr" } }
-
 pub fn Locale.preferred(preferences: str) -> Option<Locale> { ichor.closest(LOCALES, preferences) }
+
+pub fn Locale.tag(locale: Locale) -> str {
+    match locale {
+        .En => "en"
+        .Fr => "fr"
+    }
+}
 
 @inline
 pub fn Locale.texts(locale: Locale) -> ichor.Texts<Locale> {
-    let shape = 15279528447419104525u64
-    match locale { .En => ichor.Texts { locale, shape, whole: [text_en(position) for position in 0..7], parts: [part_en(position).to_owned() for position in 0..6] }, .Fr => ichor.Texts { locale, shape, whole: [text_fr(position) for position in 0..7], parts: [part_fr(position).to_owned() for position in 0..6] } }
+    match locale {
+        .En => ichor.Texts { locale, shape: 1566479334641379043u64, texts: [text_en(position) for position in 0..13] }
+        .Fr => ichor.Texts { locale, shape: 1566479334641379043u64, texts: [text_fr(position) for position in 0..13] }
+    }
+}
+
+pub fn Locale.add_integer(locale: Locale, mut text: str, number: i64) {
+    match locale {
+        .En => ichor.add_integer(mut text, number, ",", .English, true)
+        .Fr => ichor.add_integer(mut text, number, " ", .French, true)
+    }
+}
+
+pub fn Locale.category(locale: Locale, number: i64) -> ichor.Category {
+    match locale {
+        .En => ichor.category(number, .English)
+        .Fr => ichor.category(number, .French)
+    }
 }
 
 pub service Internationalization {
     fn locale() -> Locale
     fn text(position: u64) -> str
-    fn add_part(mut text: str, position: u64)
 }
 
 pub layer Internationalization.WithLocale(locale: Locale): Internationalization {
     fn locale() -> Locale { locale }
-    fn text(position: u64) -> str { match locale { .En => text_en(position), .Fr => text_fr(position) } }
-    fn add_part(mut text: str, position: u64) { match locale { .En => text.push(part_en(position)), .Fr => text.push(part_fr(position)) } }
+    fn text(position: u64) -> str {
+        match locale {
+            .En => text_en(position)
+            .Fr => text_fr(position)
+        }
+    }
 }
 
 pub layer Internationalization.WithTexts(texts: view ichor.Texts<Locale>): Internationalization {
     fn locale() -> Locale { texts.locale }
-    fn text(position: u64) -> str { texts.whole[position].clone() }
-    fn add_part(mut text: str, position: u64) { text.push(texts.parts[position]) }
+    fn text(position: u64) -> str { texts.texts[position].clone() }
 }
-
-priv fn add_integer(mut text: str, number: i64) needs { Internationalization } { match Internationalization.locale() { .En => ichor.add_integer(mut text, number, ",", .English, true), .Fr => ichor.add_integer(mut text, number, " ", .French, true) } }
-priv fn category(number: i64) -> ichor.Category needs { Internationalization } { match Internationalization.locale() { .En => ichor.category(number, .English), .Fr => ichor.category(number, .French) } }
 
 pub enum Cart {
     Items { count: i64 }
@@ -45,18 +65,51 @@ pub enum Cart {
 
 pub fn Cart.t(message: Cart) -> str needs { Internationalization } {
     match message {
-        .Items { count } => match Internationalization.locale() { .En => match (count, category(count)) {
-            (0, _) => Internationalization.text(0)
-            (_, .One) => { let text = std.text.with_capacity(32); add_integer(mut text, count); Internationalization.add_part(mut text, 0); text }
-            (_, _) => { let text = std.text.with_capacity(32); add_integer(mut text, count); Internationalization.add_part(mut text, 1); text }
-        }, .Fr => match (count, category(count)) {
-            (0, _) => Internationalization.text(0)
-            (_, .Many) => { let text = std.text.with_capacity(32); add_integer(mut text, count); Internationalization.add_part(mut text, 0); text }
-            (_, .One) => { let text = std.text.with_capacity(32); add_integer(mut text, count); Internationalization.add_part(mut text, 1); text }
-            (_, _) => { let text = std.text.with_capacity(32); add_integer(mut text, count); Internationalization.add_part(mut text, 2); text }
-        } }
-        .Pay { total } => { let text = std.text.with_capacity(32); Internationalization.add_part(mut text, 3); text.push(total.localize()); text }
-        .Title => Internationalization.text(1)
+        .Items { count } => match Internationalization.locale() {
+            .En => match (count, Internationalization.locale().category(count)) {
+                (0, _) => Internationalization.text(0)
+                (_, .One) => {
+                    let text = std.text.with_capacity(32)
+                    Internationalization.locale().add_integer(mut text, count)
+                    text.push(Internationalization.text(1))
+                    text
+                }
+                _ => {
+                    let text = std.text.with_capacity(32)
+                    Internationalization.locale().add_integer(mut text, count)
+                    text.push(Internationalization.text(2))
+                    text
+                }
+            }
+            .Fr => match (count, Internationalization.locale().category(count)) {
+                (0, _) => Internationalization.text(0)
+                (_, .One) => {
+                    let text = std.text.with_capacity(32)
+                    Internationalization.locale().add_integer(mut text, count)
+                    text.push(Internationalization.text(1))
+                    text
+                }
+                (_, .Many) => {
+                    let text = std.text.with_capacity(32)
+                    Internationalization.locale().add_integer(mut text, count)
+                    text.push(Internationalization.text(2))
+                    text
+                }
+                _ => {
+                    let text = std.text.with_capacity(32)
+                    Internationalization.locale().add_integer(mut text, count)
+                    text.push(Internationalization.text(3))
+                    text
+                }
+            }
+        }
+        .Pay { total } => {
+            let text = std.text.with_capacity(32)
+            text.push(Internationalization.text(4))
+            text.push(total.localize())
+            text
+        }
+        .Title => Internationalization.text(5)
     }
 }
 
@@ -69,38 +122,38 @@ pub enum Order {
 
 pub fn Order.t(message: Order) -> str needs { Internationalization } {
     match message {
-        .Status { status } => match (status) {
-            (.Packing) => Internationalization.text(2)
-            (.OnItsWay) => Internationalization.text(3)
-            (.Delivered) => Internationalization.text(4)
+        .Status { status } => match status {
+            .Delivered => Internationalization.text(6)
+            .OnItsWay => Internationalization.text(7)
+            .Packing => Internationalization.text(8)
         }
-        .Terms => Internationalization.text(5)
-        .Thanks { name } => { let text = std.text.with_capacity(32); Internationalization.add_part(mut text, 4); text.push(name); Internationalization.add_part(mut text, 5); text }
-        .Title => Internationalization.text(6)
+        .Terms => Internationalization.text(9)
+        .Thanks { name } => {
+            let text = std.text.with_capacity(32)
+            text.push(Internationalization.text(10))
+            text.push(name)
+            text.push(Internationalization.text(11))
+            text
+        }
+        .Title => Internationalization.text(12)
     }
 }
 
 priv fn text_en(position: u64) -> str {
     match position {
         0 => "Your cart is empty"
-        1 => "Cart"
-        2 => "We are packing your order"
-        3 => "Your order is on its way"
-        4 => "Delivered"
-        5 => "\"Standard\" shipping is $$5"
-        6 => "Your order"
-        _ => ""
-    }
-}
-
-priv fn part_en(position: u64) -> view str {
-    match position {
-        0 => " item"
-        1 => " items"
-        2 => ""
-        3 => "Pay "
-        4 => "Thank you, "
-        5 => "!"
+        1 => " item"
+        2 => " items"
+        3 => ""
+        4 => "Pay "
+        5 => "Cart"
+        6 => "Delivered"
+        7 => "Your order is on its way"
+        8 => "We are packing your order"
+        9 => "\"Standard\" shipping is $$5"
+        10 => "Thank you, "
+        11 => "!"
+        12 => "Your order"
         _ => ""
     }
 }
@@ -108,24 +161,18 @@ priv fn part_en(position: u64) -> view str {
 priv fn text_fr(position: u64) -> str {
     match position {
         0 => "Votre panier est vide"
-        1 => "Panier"
-        2 => "On prépare votre commande"
-        3 => "Votre commande est en route"
-        4 => "Livrée"
-        5 => "La livraison « standard » coûte 5 $$"
-        6 => "Votre commande"
-        _ => ""
-    }
-}
-
-priv fn part_fr(position: u64) -> view str {
-    match position {
-        0 => " d’articles"
         1 => " article"
-        2 => " articles"
-        3 => "Payer "
-        4 => "Merci, "
-        5 => " !"
+        2 => " d’articles"
+        3 => " articles"
+        4 => "Payer "
+        5 => "Panier"
+        6 => "Livrée"
+        7 => "Votre commande est en route"
+        8 => "On prépare votre commande"
+        9 => "La livraison « standard » coûte 5 $$"
+        10 => "Merci, "
+        11 => " !"
+        12 => "Votre commande"
         _ => ""
     }
 }

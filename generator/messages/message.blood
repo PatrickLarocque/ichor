@@ -1,0 +1,29 @@
+namespace generator
+
+@derive(Eq)
+enum Type { Text, Integer, Own(str) }
+
+@derive(Eq, Ord)
+enum Key { Number(i64), Word(str), Variant(str), Plural(ichor.Category), Any }
+
+@derive(Eq)
+enum Piece { Words(str), Value(str) }
+
+struct Form { keys: Vec<Key>, pieces: Vec<Piece> }
+
+struct Message { values: Map<str, Type>, selectors: Vec<str>, forms: Vec<Form> }
+
+fn Message.type_of(message: Message, name: str) -> Type { message.values.lookup(name) ?? .Text }
+
+fn Type.named(function: str) -> Type fails { Mistake } {
+    match function {
+        "string" => .Text
+        "integer" => .Integer
+        _ if function.contains(".") => .Own(function.clone())
+        _ => fail .UnknownFunction { name: function.clone() }
+    }
+}
+
+fn Type.code(ty: Type) -> str {
+    match ty { .Text => "str", .Integer => "i64", .Own(name) => name.clone() }
+}

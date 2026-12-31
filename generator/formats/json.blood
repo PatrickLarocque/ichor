@@ -1,44 +1,36 @@
 namespace generator
 
-priv fn read_json(text: str, default_group: str) -> Vec<Entry> fails { Unreadable } {
-    let file = std.json.Value.parse(text) catch { bad => fail Unreadable { why: bad.format_in(std.bytes.of_str(text)) } }
-    let .Object { keys, values } = file else { fail Unreadable { why: "a file is an object of sections and messages" } }
-    let entries: Vec<Entry> = []
-    for at in 0..keys.len() {
-        if keys[at] == "$$schema" { continue }
-        if values[at] is .Object { keys: names, values: messages } {
-            for own in 0..names.len() { entries.push(json_entry(keys[at], names[own], messages[own])?) }
-        } else {
-            entries.push(json_entry(default_group, keys[at], values[at])?)
-        }
-    }
-    entries
-}
-
-priv fn json_entry(group: str, name: str, message: std.json.Value) -> Entry fails { Unreadable } {
-    let key = "$group.$name"
-    let text = match message {
-        .Str { value } => value.clone()
-        .Object { keys, values } => write_match(keys, values) catch { Unreadable { why } => fail Unreadable { why: "`$key`: $why" } }
-        _ => fail Unreadable { why: "`$key` is neither a text nor an object with a `match`" }
-    }
-    Entry { key, group: variant_name(group), variant: variant_name(name), text }
-}
-
-priv fn write_match(keys: buf<str>, values: buf<std.json.Value>) -> str fails { Unreadable } {
-    let (inputs, names, forms) = ("", "", "")
-    for at in 0..keys.len() {
-        let .Str { value } = values[at] else { fail Unreadable { why: "`${keys[at]}` is not a text" } }
-        if keys[at] == "match" {
-            for selector in value.split("$$") {
-                if selector.trim().is_empty() { continue }
-                inputs.push(".input {$$${selector.trim()}} ")
-                names.push(" $$${selector.split(":")[0].trim()}")
+fn read_json(text: str) -> Vec<(str, str)> fails { Mistake } {
+    let file = std.json.Value.parse(text) catch { bad => fail .BadJson { why: bad.format_in(text) } }
+    let messages: Vec<(str, std.json.Value)> = []
+    for (key, value) in members(file) ?? fail .NotAnObject {
+        match members(value) {
+            .Some(section) => for (name, message) in section {
+                messages.push(("$key.$name", message.clone()))
             }
-        } else {
-            forms.push(" ${keys[at]} {{$value}}")
+            .None => if key != "$$schema" { messages.push((key.clone(), value.clone())) }
         }
     }
-    if names.is_empty() { fail Unreadable { why: "an object needs a `match`, such as `\"match\": \"$$count :integer\"`" } }
-    "$inputs.match$names$forms"
+    let texts: Vec<(str, str)> = []
+    for (key, message) in move messages {
+        let written = message_text(message) ?? fail Mistake.within(.NotAMessage, "`$key`")
+        texts.push((key, written))
+    }
+    texts
+}
+
+fn members(value: std.json.Value) -> Option<Vec<(str, std.json.Value)>> {
+    let .Object { keys, values } = value else { return .None }
+    .Some([(keys[at].clone(), values[at].clone()) for at in 0..keys.len()])
+}
+
+fn message_text(message: std.json.Value) -> Option<str> {
+    if message.is_str() { return message.as_str() }
+    let selectors = message.get("match") ?? return .None
+    let forms = ""
+    for (key, value) in members(message) ?? return .None {
+        let text = value.as_str() ?? return .None
+        if key != "match" { forms.push(" $key {{$text}}") }
+    }
+    .Some(".match ${selectors.as_str() ?? return .None}$forms")
 }

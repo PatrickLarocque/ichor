@@ -1,9 +1,17 @@
 namespace ichor
 
 @derive(std.Json)
-pub struct Texts<Locale> { pub locale: Locale, pub shape: u64, pub whole: Vec<str>, pub parts: Vec<str> }
+pub struct Texts<Locale> {
+    pub locale: Locale
+    pub shape: u64
+    pub texts: Vec<str>
+}
 
-pub struct Locales<Locale> { pub active: Locale, pub wanted: Option<Locale>, pub loaded: Vec<Texts<Locale>> }
+pub struct Locales<Locale> {
+    pub active: Locale
+    pub wanted: Option<Locale>
+    pub loaded: Vec<Texts<Locale>>
+}
 
 pub fn Locales.start<Locale: Copy>(move texts: Texts<Locale>) -> Locales<Locale> {
     Locales { active: texts.locale, wanted: .None, loaded: [texts] }
@@ -18,19 +26,29 @@ pub fn Locales.activate<Locale: Copy + Eq>(mut locales: Locales<Locale>, locale:
 
 pub fn Locales.load<Locale: Copy + Eq>(mut locales: Locales<Locale>, move texts: Texts<Locale>) {
     if texts.shape != locales.loaded[0].shape { return }
-    if locales.wanted == .Some(texts.locale) { locales.active = texts.locale; locales.wanted = .None }
+    if locales.wanted == .Some(texts.locale) {
+        locales.active = texts.locale
+        locales.wanted = .None
+    }
     locales.loaded.push(texts)
 }
 
 pub fn Locales.texts<Locale: Copy + Eq>(locales: Locales<Locale>) -> view Texts<Locale> from { locales } {
-    locales.loaded[locales.loaded.find_index({ texts => texts.locale == locales.active }) ?? 0]
+    let active = locales.loaded.find_index({ texts => texts.locale == locales.active })
+    locales.loaded[active ?? 0]
 }
 
 pub fn closest<Locale: Copy>(locales: [(str, Locale)], preferences: str) -> Option<Locale> {
     for preference in preferences.split(",") {
         let wanted = preference.split(";")[0].trim()
-        for (tag, locale) in locales { if std.text.eq_ignore_ascii_case(tag, wanted) { return .Some(locale) } }
-        for (tag, locale) in locales { if std.text.eq_ignore_ascii_case(tag.split("-")[0], wanted.split("-")[0]) { return .Some(locale) } }
+        for (tag, locale) in locales {
+            if std.text.eq_ignore_ascii_case(tag, wanted) { return .Some(locale) }
+        }
+        for (tag, locale) in locales {
+            if std.text.eq_ignore_ascii_case(language_of(tag), language_of(wanted)) { return .Some(locale) }
+        }
     }
     .None
 }
+
+priv fn language_of(tag: str) -> str { tag.split("-")[0].clone() }

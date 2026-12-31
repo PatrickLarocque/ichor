@@ -1,8 +1,8 @@
 namespace generator
 
-priv struct Numbers { family: ichor.Family, separator: str, separates_four_digits: bool }
+struct Language { family: ichor.Family, separator: str, separates_four_digits: bool }
 
-priv fn numbers_of(tag: str) -> Option<Numbers> {
+fn language_of(tag: str) -> Option<Language> {
     let (family, separator): (ichor.Family, str) = match tag {
         "ja" | "zh" | "ko" | "th" => (.Japanese, ",")
         "id" | "vi" => (.Japanese, ".")
@@ -29,17 +29,18 @@ priv fn numbers_of(tag: str) -> Option<Numbers> {
         "cy" => (.Welsh, ",")
         "is" => (.Icelandic, ".")
         "fil" => (.Filipino, ",")
-        _ => return numbers_of((tag.split_once("-") ?? return .None).before)
+        _ => {
+            let base = tag.split_once("-") ?? return .None
+            return language_of(base.before)
+        }
     }
-    let separates_four_digits = match tag { "bg" | "es" | "et" | "hu" | "it" | "lv" | "pl" | "pt-PT" | "sl" => false, _ => true }
-    .Some(Numbers { family, separator, separates_four_digits })
+    let joins_four_digits: Vec<str> = ["bg", "es", "et", "hu", "it", "lv", "pl", "pt-PT", "sl"]
+    .Some(Language { family, separator, separates_four_digits: !joins_four_digits.contains(tag) })
 }
 
-priv fn has_category(family: ichor.Family, category: ichor.Category) -> bool {
-    for number in 0i64..200 { if ichor.category(number, family) == category { return true } }
-    ichor.category(1_000_000, family) == category
-}
-
-priv fn category_of(key: str) -> Option<ichor.Category> {
-    match key { "zero" => .Some(.Zero), "one" => .Some(.One), "two" => .Some(.Two), "few" => .Some(.Few), "many" => .Some(.Many), "other" => .Some(.Other), _ => .None }
+fn Language.uses(language: Language, category: ichor.Category) -> bool {
+    for number in 0i64..200 {
+        if ichor.category(number, language.family) == category { return true }
+    }
+    ichor.category(1_000_000, language.family) == category
 }

@@ -5,6 +5,10 @@ locale. Ichor generates Blood code from them, so the compiler checks every messa
 
 It works in a browser with blood-web and on a server.
 
+The format relies on two specifications. [Unicode MessageFormat 2](https://unicode.org/reports/tr35/tr35-messageFormat.html)
+(MF2) defines the text of each message and is stable. [Message resources](https://github.com/w3c/message-resources) defines
+the file around the messages. It is an early W3C proposal and can still change.
+
 ## Example
 
 ```ini
@@ -112,14 +116,13 @@ different messages.
 
 ## Message files
 
-Name files `fr.msg`, or `cart.fr.msg` to split a locale into several files. The format follows the W3C draft for
-[message resources](https://github.com/w3c/message-resources):
+Name files `fr.msg`, or `cart.fr.msg` to split a locale into several files. They follow the message resources proposal:
 
 - Each line is `key = message`. Indented lines continue the message above.
 - `[cart]` puts the keys below it in the enum `Cart`.
 - Lines that start with `#` or `@` are ignored.
 
-Messages use this part of [Unicode MessageFormat 2](https://unicode.org/reports/tr35/tr35-messageFormat.html):
+Messages use this part of MF2:
 
 | In a message | In Blood |
 | --- | --- |

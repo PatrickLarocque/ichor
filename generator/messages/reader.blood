@@ -35,12 +35,10 @@ fn Reader.read_match(mut reader: Reader) fails { GeneratorError } {
         for name in reader.message.selectors.clone() {
             keys.push(reader.read_key(reader.message.type_of(name))?)
         }
+        if reader.message.has_form(keys) { fail .DuplicateKeys }
         reader.read_quoted_form(keys)?
     }
-    let has_fallback = reader.message.forms.any({ form =>
-        form.keys.all({ key => key == .Any || key is .Variant(_) })
-    })
-    if !has_fallback { fail .MissingFallback }
+    if !reader.message.has_fallback() { fail .MissingFallback }
 }
 
 fn Reader.read_key(mut reader: Reader, ty: ValueType) -> Key fails { GeneratorError } {

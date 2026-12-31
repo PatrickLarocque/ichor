@@ -56,7 +56,7 @@ fn write_message(name: Name, mut locales: Vec<Locale>) -> str {
 fn align_texts(mut locales: Vec<Locale>) {
     let longest = locales.fold(0u64, { longest, locale => std.num.max(longest, locale.texts.len()) })
     for locale in mut locales {
-        while locale.texts.len() < longest { locale.texts.push("") }
+        for _ in locale.texts.len()..longest { locale.texts.push("") }
     }
 }
 
@@ -100,15 +100,15 @@ fn Message.write_form(message: Message, form: Form, mut texts: Vec<str>) -> str 
                 let code = "Internationalization.text(${texts.len()})"
                 texts.push(text.clone())
                 if form.pieces.len() == 1 { return code }
-                "text.push($code)"
+                "_text.push($code)"
             }
             .Value(name) => match message.type_of(name) {
-                .Text => "text.push($name)"
-                .Integer => "Internationalization.locale().rules().add_integer(mut text, $name)"
-                .Own(_) => "text.push($name.localize())"
+                .Text => "_text.push($name)"
+                .Integer => "Internationalization.locale().rules().add_integer(mut _text, $name)"
+                .Own(_) => "_text.push($name.localize())"
             }
         })
     }
     if writes.is_empty() { return quoted("") }
-    block(["let text = std.text.with_capacity(32)", lines(writes), "text"])
+    block(["let _text = std.text.with_capacity(32)", lines(writes), "_text"])
 }

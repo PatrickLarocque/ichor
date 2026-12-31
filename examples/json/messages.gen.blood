@@ -28,7 +28,7 @@ pub fn Locale.rules(locale: Locale) -> ichor.LocaleRules {
 @inline
 pub fn Locale.texts(locale: Locale) -> ichor.Texts<Locale> {
     let texts = [text_at(locale, position) for position in 0..6]
-    ichor.Texts { locale, shape: 862907709159422557u64, texts }
+    ichor.Texts { locale, shape: 17744371223408051080u64, texts }
 }
 
 pub service Internationalization {
@@ -55,25 +55,25 @@ pub enum Cart {
 pub fn Cart.t(message: Cart) -> str needs { Internationalization } {
     match message {
         .Greeting { name } => {
-            let text = std.text.with_capacity(32)
-            text.push(Internationalization.text(0))
-            text.push(name)
-            text.push(Internationalization.text(1))
-            text
+            let _text = std.text.with_capacity(32)
+            _text.push(Internationalization.text(0))
+            _text.push(name)
+            _text.push(Internationalization.text(1))
+            _text
         }
         .Items { count } => match (count, Internationalization.locale().rules().category(count)) {
             (0, _) => Internationalization.text(2)
             (_, .One) => {
-                let text = std.text.with_capacity(32)
-                Internationalization.locale().rules().add_integer(mut text, count)
-                text.push(Internationalization.text(3))
-                text
+                let _text = std.text.with_capacity(32)
+                Internationalization.locale().rules().add_integer(mut _text, count)
+                _text.push(Internationalization.text(3))
+                _text
             }
             _ => {
-                let text = std.text.with_capacity(32)
-                Internationalization.locale().rules().add_integer(mut text, count)
-                text.push(Internationalization.text(4))
-                text
+                let _text = std.text.with_capacity(32)
+                Internationalization.locale().rules().add_integer(mut _text, count)
+                _text.push(Internationalization.text(4))
+                _text
             }
         }
         .Title => Internationalization.text(5)

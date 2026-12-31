@@ -64,6 +64,9 @@ test "plural forms are those of ICU" {
             let rules = find_rules(tag) ?? fail std.NotFound {}
             let letters = std.text.join([letter(rules.category(count)) for count in counts], "")
             assert "$tag $letters" == "$tag $expected"
+            for category in Category.values() {
+                assert rules.has_category(category) == expected.contains(letter(category))
+            }
         }
     }
 }

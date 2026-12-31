@@ -44,6 +44,16 @@ pub fn LocaleRules.category(rules: LocaleRules, number: i64) -> Category {
 }
 
 pub fn LocaleRules.has_category(rules: LocaleRules, category: Category) -> bool {
-    [count for count in 0i64..200].any({ count => rules.category(count) == category })
-        || rules.category(1_000_000) == category
+    match rules.plurals {
+        .Japanese => category is .Other
+        .English | .Hindi | .Icelandic | .Filipino => category is .One | .Other
+        .Spanish | .French => category is .One | .Many | .Other
+        .Croatian | .Czech | .Lithuanian | .Romanian => category is .One | .Few | .Other
+        .Russian | .Polish => category is .One | .Few | .Many
+        .Latvian => category is .Zero | .One | .Other
+        .Hebrew => category is .One | .Two | .Other
+        .Slovenian => category is .One | .Two | .Few | .Other
+        .Irish => category is .One | .Two | .Few | .Many | .Other
+        .Arabic | .Welsh => true
+    }
 }

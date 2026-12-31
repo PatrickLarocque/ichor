@@ -60,9 +60,15 @@ test "the first preference that is spoken is chosen" {
     }
 }
 
+test "a script is kept before a territory" {
+    let chinese: [(str, u64); 2] = [("zh-Hans", 0), ("zh-Hant", 1)]
+    assert closest(chinese, "zh-Hant-TW") == .Some(1)
+}
+
 test "a locale tag has a language, a script and a territory" {
     assert LocaleTag.parse("zh_hant-tw") == LocaleTag { language: "zh", script: "hant", territory: "TW" }
     assert LocaleTag.parse("es-419") == LocaleTag { language: "es", script: "", territory: "419" }
+    assert LocaleTag.parse("de-CH-1901") == LocaleTag { language: "de", script: "", territory: "CH" }
     assert LocaleTag.parse("en-u-nu-latn") == LocaleTag { language: "en", script: "", territory: "" }
 }
 

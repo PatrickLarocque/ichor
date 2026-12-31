@@ -90,6 +90,10 @@ test "a value may get its type after its first use" {
     assert code_or_error([source("en.msg", r"m = {$n} of {$n :integer}")]).contains("M { n: i64 }")
 }
 
+test "a value may be named `text`" {
+    assert code_or_error([source("en.msg", r"m = Say {$text}")]).contains("_text.push(text)")
+}
+
 test "a locale with fewer plural forms still has a text at every position" {
     let english = r"
         items = .match $n :integer one {{item}} * {{items}}
@@ -118,6 +122,8 @@ test "an invalid message is refused with the reason" {
         (r"m = {$n :integer} {$n :string}", "`n` is both `i64` and `str`")
         (r"m = .match $n :integer one {{a}}", "a text for everything else")
         (r"m = .match $a :integer $b :integer 0 * {{a}} * 0 {{b}}", "a text for everything else")
+        (r"m = .match $n :integer one {{a}} one {{b}} * {{c}}", "two texts for the same keys")
+        (r"m = .match $s :shop.Status $n :integer new * {{a}} old 0 {{b}}", "a text for everything else")
         (r"m = .match $n :integer 1 2 {{a}} * {{b}}", "`{{` is missing before `2")
         (r"m = .match $a :integer $b :integer 1 {{a}} * * {{b}}", "a key is missing before `{{a}}")
         (r"m = .match $n :integer few {{a}} * {{b}}", "`few` is not a number, a plural form")

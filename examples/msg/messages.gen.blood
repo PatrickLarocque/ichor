@@ -28,7 +28,7 @@ pub fn Locale.rules(locale: Locale) -> ichor.LocaleRules {
 @inline
 pub fn Locale.texts(locale: Locale) -> ichor.Texts<Locale> {
     let texts = [text_at(locale, position) for position in 0..13]
-    ichor.Texts { locale, shape: 14615887164449952753u64, texts }
+    ichor.Texts { locale, shape: 15193753726845756866u64, texts }
 }
 
 pub service Internationalization {
@@ -58,45 +58,45 @@ pub fn Cart.t(message: Cart) -> str needs { Internationalization } {
             .En => match (count, Internationalization.locale().rules().category(count)) {
                 (0, _) => Internationalization.text(0)
                 (_, .One) => {
-                    let text = std.text.with_capacity(32)
-                    Internationalization.locale().rules().add_integer(mut text, count)
-                    text.push(Internationalization.text(1))
-                    text
+                    let _text = std.text.with_capacity(32)
+                    Internationalization.locale().rules().add_integer(mut _text, count)
+                    _text.push(Internationalization.text(1))
+                    _text
                 }
                 _ => {
-                    let text = std.text.with_capacity(32)
-                    Internationalization.locale().rules().add_integer(mut text, count)
-                    text.push(Internationalization.text(2))
-                    text
+                    let _text = std.text.with_capacity(32)
+                    Internationalization.locale().rules().add_integer(mut _text, count)
+                    _text.push(Internationalization.text(2))
+                    _text
                 }
             }
             .Fr => match (count, Internationalization.locale().rules().category(count)) {
                 (0, _) => Internationalization.text(0)
                 (_, .One) => {
-                    let text = std.text.with_capacity(32)
-                    Internationalization.locale().rules().add_integer(mut text, count)
-                    text.push(Internationalization.text(1))
-                    text
+                    let _text = std.text.with_capacity(32)
+                    Internationalization.locale().rules().add_integer(mut _text, count)
+                    _text.push(Internationalization.text(1))
+                    _text
                 }
                 (_, .Many) => {
-                    let text = std.text.with_capacity(32)
-                    Internationalization.locale().rules().add_integer(mut text, count)
-                    text.push(Internationalization.text(2))
-                    text
+                    let _text = std.text.with_capacity(32)
+                    Internationalization.locale().rules().add_integer(mut _text, count)
+                    _text.push(Internationalization.text(2))
+                    _text
                 }
                 _ => {
-                    let text = std.text.with_capacity(32)
-                    Internationalization.locale().rules().add_integer(mut text, count)
-                    text.push(Internationalization.text(3))
-                    text
+                    let _text = std.text.with_capacity(32)
+                    Internationalization.locale().rules().add_integer(mut _text, count)
+                    _text.push(Internationalization.text(3))
+                    _text
                 }
             }
         }
         .Pay { total } => {
-            let text = std.text.with_capacity(32)
-            text.push(Internationalization.text(4))
-            text.push(total.localize())
-            text
+            let _text = std.text.with_capacity(32)
+            _text.push(Internationalization.text(4))
+            _text.push(total.localize())
+            _text
         }
         .Title => Internationalization.text(5)
     }
@@ -118,11 +118,11 @@ pub fn Order.t(message: Order) -> str needs { Internationalization } {
         }
         .Terms => Internationalization.text(9)
         .Thanks { name } => {
-            let text = std.text.with_capacity(32)
-            text.push(Internationalization.text(10))
-            text.push(name)
-            text.push(Internationalization.text(11))
-            text
+            let _text = std.text.with_capacity(32)
+            _text.push(Internationalization.text(10))
+            _text.push(name)
+            _text.push(Internationalization.text(11))
+            _text
         }
         .Title => Internationalization.text(12)
     }

@@ -15,8 +15,8 @@ pub fn LocaleTag.parse(text: str) -> LocaleTag {
     for part in move parts {
         match part.len() {
             _ if tag.language.is_empty() => tag.language = part
-            4 => tag.script = part
-            2 | 3 => tag.territory = std.text.ascii_upper_str(part)
+            4 if tag.territory.is_empty() => tag.script = part
+            2 | 3 if tag.territory.is_empty() => tag.territory = std.text.ascii_upper_str(part)
             _ => return tag
         }
     }
@@ -26,12 +26,18 @@ pub fn LocaleTag.parse(text: str) -> LocaleTag {
 pub fn closest<Locale: Copy>(locales: [(str, Locale)], preferences: str) -> Option<Locale> {
     for preference in preferences.split(",") {
         let wanted = LocaleTag.parse(preference.split(";")[0].trim())
-        for (tag, locale) in locales {
-            if LocaleTag.parse(tag) == wanted { return .Some(locale) }
-        }
-        for (tag, locale) in locales {
-            if LocaleTag.parse(tag).language == wanted.language { return .Some(locale) }
-        }
+        let locale = find_locale(locales, { tag => tag == wanted })
+            ?? find_locale(locales, { tag => tag.language == wanted.language && tag.script == wanted.script })
+            ?? find_locale(locales, { tag => tag.language == wanted.language })
+            ?? continue
+        return .Some(locale)
+    }
+    .None
+}
+
+priv fn find_locale<Locale: Copy>(locales: [(str, Locale)], matches: LocaleTag -> bool) -> Option<Locale> {
+    for (tag, locale) in locales {
+        if matches(LocaleTag.parse(tag)) { return .Some(locale) }
     }
     .None
 }

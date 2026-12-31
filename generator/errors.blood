@@ -19,6 +19,7 @@ enum GeneratorError {
     UnknownType { name: str }
     ConflictingTypes { value: str, first: ValueType, second: ValueType }
     InvalidNumberKey { key: str }
+    DuplicateKeys
     MissingFallback
 }
 
@@ -44,6 +45,7 @@ fn GeneratorError.message(error: GeneratorError) -> str {
         .UnknownType { name } => "`:$name` is not a type: use `:string`, `:integer` or your own, such as `:shop.Price`"
         .ConflictingTypes { value, first, second } => "`$value` is both `${first.code()}` and `${second.code()}`"
         .InvalidNumberKey { key } => "`$key` is not a number, a plural form of this language or `*`"
+        .DuplicateKeys => "`match` has two texts for the same keys"
         .MissingFallback => "`match` needs a text for everything else, with a `*` for each number or text"
     }
 }

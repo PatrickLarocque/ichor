@@ -117,6 +117,10 @@ priv fn shape_of(code: str) -> u64 {
     shape
 }
 
+priv fn with_mistake(written: str, why: str) -> str {
+    "${written.split("\npriv const MISTAKE")[0]}\npriv const MISTAKE: () = ${quoted(why)}\n"
+}
+
 priv fn write_file(namespace_name: str, translations: Vec<Translation>) -> str fails { Unreadable } {
     for other in translations { check_same(translations[0], other)?; check_same(other, translations[0])? }
     let words = [Words { whole: [], parts: [] } for _ in translations]

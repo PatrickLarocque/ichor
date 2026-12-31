@@ -1,4 +1,4 @@
-// Written by Ichor from the .msg files here. Change those instead.
+// Written by Ichor from the message files here. Change those instead.
 namespace example
 
 @derive(Copy, Eq, std.Json)

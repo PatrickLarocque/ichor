@@ -12,28 +12,45 @@ priv fn namespace_of(folder: str, files: Vec<str>) -> str needs { std.sys.Fs } f
     fail Unreadable { why: "$folder: no Blood file here says what `namespace` the messages go in" }
 }
 
+priv struct Source { file: str, text: str }
+
+priv fn read_source(source: Source, tag: str) -> Vec<Entry> fails { Unreadable } {
+    let parts = source.file.split(".")
+    let group = if parts.len() == 2 { "messages" } else { parts[0].clone() }
+    if source.file.ends_with(".json") { read_json_entries(source.text, tag, group)? } else { read_entries(source.text, tag, group)? }
+}
+
+priv fn write_sources(namespace_name: str, sources: Vec<Source>) -> str fails { Unreadable } {
+    let tags: Vec<str> = []
+    let entries: Vec<Entry> = []
+    for source in sources {
+        let parts = source.file.split(".")
+        let tag = parts[parts.len() - 2].replace("_", "-")
+        entries.append_cloned(read_source(source, tag) catch { Unreadable { why } => fail Unreadable { why: "${source.file}: $why" } })
+        if !tags.contains(tag) { tags.push(tag) }
+    }
+    if tags.is_empty() { fail Unreadable { why: "there are no `.msg` or `.json` files" } }
+    tags.sort()
+    write_file(namespace_name, [read_translation(tag, entries.filter({ entry => entry.tag == tag }))? for tag in tags])?
+}
+
 pub fn write_folder(folder: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, Unreadable } {
     let files = [entry.name.clone() for entry in std.sys.Fs.list(folder)? if !entry.hidden]
     files.sort()
-    let tags: Vec<str> = []
-    let entries: Vec<Entry> = []
-    for file in files {
-        if !file.ends_with(".msg") { continue }
-        let parts = file.split(".")
-        let tag = parts[parts.len() - 2].replace("_", "-")
-        let group = if parts.len() == 2 { "messages" } else { parts[0].clone() }
-        let text = std.sys.Fs.read_text("$folder/$file")?
-        entries.append_cloned(read_entries(text, tag, group) catch { Unreadable { why } => fail Unreadable { why: "$folder/$file: $why" } })
-        if !tags.contains(tag) { tags.push(tag) }
-    }
-    tags.sort()
-    let translations = [read_translation(tag, entries.filter({ entry => entry.tag == tag }))? for tag in tags]
-    if translations.is_empty() { fail Unreadable { why: "$folder has no `.msg` files" } }
-    let text = "// Written by Ichor from the .msg files here. Change those instead.\n${write_file(namespace_of(folder, files)?, translations)?}"
+    let namespace_name = namespace_of(folder, files)?
+    let sources = [Source { file: file.clone(), text: std.sys.Fs.read_text("$folder/$file")? } for file in files if file.ends_with(".msg") || file.ends_with(".json")]
     let path = "$folder/$GENERATED_FILE"
-    if std.sys.Fs.exists(path)? && std.sys.Fs.read_text(path)? == text { return }
-    std.sys.write_text(path, text)?
-    std.sys.Stdio.eprintln("wrote $path")
+    let written = if std.sys.Fs.exists(path)? { std.sys.Fs.read_text(path)? } else { "namespace $namespace_name\n" }
+    let result = try { write_sources(namespace_name, sources)? }
+    let text = match result {
+        .Ok(code) => "// Written by Ichor from the message files here. Change those instead.\n$code"
+        .Err(Unreadable { why }) => with_mistake(written, why)
+    }
+    if text != written {
+        std.sys.write_text(path, text)?
+        std.sys.Stdio.eprintln("wrote $path")
+    }
+    if result is .Err(problem) { fail problem }
 }
 
 pub fn main() -> u8 {

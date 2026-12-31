@@ -1,7 +1,8 @@
 # Ichor
 
-Ichor is a translation library for [Blood](https://github.com/anomalyco/blood). You write one set of `.msg` files per
-locale. Ichor generates Blood code from them, so the compiler checks every message name, value and locale.
+Ichor is a translation library for [Blood](https://github.com/anomalyco/blood). You write one set of message
+files per locale, in `.msg` or JSON. Ichor generates Blood code from them, so the compiler checks every message name,
+value and locale.
 
 It works in a browser with blood-web and on a server.
 
@@ -39,8 +40,10 @@ provide { Internationalization.WithLocale(.Fr) } { cart_page(3, total) }
 Add the library to your `package.blood`:
 
 ```blood
-Dep { name: "ichor", source: .Git { url: "https://github.com/PatrickLarocque/ichor.git", rev: "<commit>", path: "ichor" } }
+Dep { name: "ichor", source: .Git { url: "https://github.com/PatrickLarocque/ichor.git", branch: "main", path: "ichor" } }
 ```
+
+`package.lock` keeps the exact commit. `blood pkg update ichor` moves to the latest one.
 
 Build the generator from a copy of this repository:
 
@@ -48,7 +51,7 @@ Build the generator from a copy of this repository:
 cd msg && blood build -o ~/.local/bin/ichor
 ```
 
-Then run it on the folder that has your `.msg` files:
+Then run it on the folder that has your message files:
 
 ```sh
 ichor path/to/messages            # once
@@ -122,6 +125,35 @@ Name files `fr.msg`, or `cart.fr.msg` to split a locale into several files. They
 - `[cart]` puts the keys below it in the enum `Cart`.
 - Lines that start with `#` or `@` are ignored.
 
+### JSON
+
+You can use `fr.json` in place of `fr.msg`. Ichor chooses the reader by the file extension, and generates the same code for
+both. One locale can use JSON while another uses `.msg`.
+
+```json
+{
+  "$schema": "https://raw.githubusercontent.com/PatrickLarocque/ichor/main/ichor.schema.json",
+  "cart": {
+    "title": "Panier",
+    "items": {
+      "match": "$count :integer",
+      "0": "Votre panier est vide",
+      "one": "{$count} article",
+      "*": "{$count} articles"
+    }
+  }
+}
+```
+
+An object inside a section is a message that chooses between texts. `match` names the value to choose by. The other keys are
+the same as in `.msg`. To choose by two values, write `"match": "$count :integer $status :shop.Status"` and keys such as
+`"one open"`.
+
+`$schema` is optional. It gives completion and checks the shape of the file in your editor. JSON has no comments, so use
+`.msg` if you need them.
+
+## Messages
+
 Messages use this part of MF2:
 
 | In a message | In Blood |
@@ -145,10 +177,21 @@ pass a `str` that is already formatted.
 
 ## Errors
 
+The generator writes any mistake into `messages.gen.blood`, so your program doesn't compile until you fix it. The error
+shows the file and the message:
+
+```
+expected `()`, found `str`
+priv const MISTAKE: () = "`cart.pay` takes `total: shop.Price` in `fr` and not in `en`"
+```
+
+Keep `ichor path/to/messages --watch` running, or run `ichor` before each build. Blood can't see a change to a message file
+until the generator has run.
+
 The generator reports:
 
 - a message that one locale has and another doesn't
-- a value whose name or type differs between locales
+- a value that is missing in one locale, or has another type there
 - a plural form that the language doesn't have, such as `few` in English
 - a number `.match` without `*`
 

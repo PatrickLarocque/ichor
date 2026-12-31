@@ -1,11 +1,11 @@
 # Ichor
 
-A translation library for [Blood](https://github.com/anomalyco/blood). It turns your message files into Blood code, so a
-missing message, value or locale is a compile error. It works on a server and in a browser with blood-web.
+A translation library for [Blood](https://github.com/anomalyco/blood). It turns your message files into Blood code. A missing
+message, value or locale is then a compile error. It works on a server, and in a browser with blood-web.
 
 ## Message files
 
-Write one file per locale, in `.msg` or JSON. Ichor picks the format from the file extension, and you can mix them.
+Write one file per locale, in `.msg` or JSON. Ichor picks the format from the file extension. You can mix the two.
 
 `fr.msg`:
 
@@ -45,8 +45,8 @@ items = .input {$count :integer} .match $count
 You can also match on your own enum, with its variants as the keys.
 
 Messages follow [Unicode MessageFormat 2](https://unicode.org/reports/tr35/tr35-messageFormat.html). `.msg` files follow the
-W3C [message resources](https://github.com/w3c/message-resources) proposal, which can still change. For JSON,
-[`ichor.schema.json`](ichor.schema.json) gives completion in your editor.
+W3C [message resources](https://github.com/w3c/message-resources) proposal, which can still change. Your editor can use
+[`ichor.schema.json`](ichor.schema.json) to complete and check JSON files.
 
 ## Setup
 
@@ -63,7 +63,8 @@ cd generator && blood build -o ~/.local/bin/ichor
 ichor path/to/messages --watch
 ```
 
-It writes `messages.gen.blood` in that folder. Commit it. The folder needs a Blood file of yours, which gives the namespace.
+It writes `messages.gen.blood` in that folder. Commit that file. The folder also needs a Blood file of your own, because
+Ichor takes the namespace from it.
 
 ## Use
 

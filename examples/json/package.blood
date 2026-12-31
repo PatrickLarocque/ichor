@@ -1,7 +1,7 @@
 Package {
-    name: "example"
+    name: "json_example"
     version: "0.1.0"
-    entry: "example.main"
+    entry: "json_example.main"
     caps: [.Stdio]
     deps: [Dep { name: "ichor", source: .Workspace }]
 }

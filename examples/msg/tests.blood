@@ -1,0 +1,33 @@
+namespace example
+
+const NAMES: [str; 4] = ["Vlad", "Zoé", "\"$$\" {x} \\", ""]
+
+priv fn message(kind: u64, number: u64) -> str needs { Internationalization } {
+    let count = number.to_i64()
+    match kind {
+        0 => Cart.t(.Title)
+        1 => Cart.t(.Items { count })
+        2 => Cart.t(.Pay { total: Cents { n: count } })
+        3 => Order.t(.Thanks { name: NAMES[number % 4].clone() })
+        4 => Order.t(.Status { status: [Status.Packing, .OnItsWay, .Delivered][number % 3] })
+        5 => Order.t(.Title)
+        _ => Order.t(.Terms)
+    }
+}
+
+test "text that was fetched reads the same as text that was compiled in" {
+    verify.property(seed: 1, trials: 500) { mut tape =>
+        let (_, locale) = LOCALES[tape.pick(LOCALES.len())]
+        let (kind, number) = (tape.pick(7), tape.pick(3_000))
+        let texts: ichor.Texts<Locale> = std.json.decode(std.json.encode(locale.texts())) catch { std.json.Bad { .. } => return false }
+        let compiled = provide { Internationalization.WithLocale(locale) } { message(kind, number) }
+        let fetched = provide { Internationalization.WithTexts(texts) } { message(kind, number) }
+        compiled == fetched
+    }
+}
+
+test "the receipt in both languages" {
+    assert provide { Internationalization.WithLocale(.Fr) } { receipt("Vlad", 3) } == "Panier\n3 articles\nPayer 37,50 $$\nMerci, Vlad !\nVotre commande est en route"
+    assert provide { Internationalization.WithLocale(.En) } { receipt("Vlad", 1) } == "Cart\n1 item\nPay $$12.50\nThank you, Vlad!\nYour order is on its way"
+    assert provide { Internationalization.WithLocale(.En) } { Order.t(.Terms) } == "\"Standard\" shipping is $$5"
+}

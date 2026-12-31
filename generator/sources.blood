@@ -1,0 +1,39 @@
+namespace generator
+
+@derive(Eq, Ord)
+priv struct Entry { group: str, variant: str, key: str, text: str }
+
+priv struct Source { file: str, text: str }
+
+priv fn tag_of(source: Source) -> str {
+    let parts = source.file.split(".")
+    parts[parts.len() - 2].replace("_", "-")
+}
+
+priv fn read_source(source: Source) -> Vec<Entry> fails { Unreadable } {
+    let parts = source.file.split(".")
+    let group = if parts.len() == 2 { "messages" } else { parts[0].clone() }
+    if source.file.ends_with(".json") { read_json(source.text, group)? } else { read_msg(source.text, group)? }
+}
+
+priv fn write_sources(namespace_name: str, sources: Vec<Source>) -> str fails { Unreadable } {
+    if sources.is_empty() { fail Unreadable { why: "there are no `.msg` or `.json` files" } }
+    let locales: Map<str, Vec<Entry>> = Map.new()
+    for source in sources {
+        let entries = read_source(source) catch { Unreadable { why } => fail Unreadable { why: "${source.file}: $why" } }
+        let at = locales.ensure(tag_of(source), [])
+        for entry in entries { locales.push_at(at, entry.clone()) }
+    }
+    let tags = locales.keys()
+    tags.sort()
+    write_file(namespace_name, [read_translation(tag, locales.remove(tag) ?? [])? for tag in tags])?
+}
+
+priv fn is_name(text: str) -> bool {
+    !text.is_empty() && std.text.is_ascii_alpha(text.byte(0)) && std.text.skip_bytes(text, 1, { byte => std.text.is_ascii_alnum(byte) || byte == '_' }) == text.len()
+}
+
+priv fn variant_name(key: str) -> str {
+    let words = key.replace("-", "_").replace(".", "_").split("_")
+    std.text.join([if word.is_char_boundary(1) { "${std.text.ascii_upper_str(word[0..1].clone())}${word[1..word.len()]}" } else { word.clone() } for word in words], "")
+}

@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Ichor messages",
+  "description": "The messages of one locale, in sections.",
+  "type": "object",
+  "properties": { "$schema": { "type": "string" } },
+  "additionalProperties": {
+    "anyOf": [
+      { "type": "string", "description": "A message outside a section." },
+      { "type": "object", "description": "A section, which becomes an enum.", "additionalProperties": { "$ref": "#/$defs/message" } }
+    ]
+  },
+  "$defs": {
+    "message": {
+      "anyOf": [
+        { "type": "string", "description": "A text, with values such as {$name}, {$count :integer} or {$total :shop.Price}." },
+        {
+          "type": "object",
+          "description": "Texts to choose from. Each key is a number, a plural form, a variant of your enum, or * for the rest.",
+          "properties": {
+            "match": {
+              "type": "string",
+              "description": "The values to choose by, such as \"$count :integer\" or \"$status :shop.Status\".",
+              "pattern": "^\\s*(\\$[^\\s$:]+\\s*:\\s*[^\\s$]+\\s*)+$"
+            }
+          },
+          "required": ["match"],
+          "minProperties": 2,
+          "additionalProperties": { "type": "string" }
+        }
+      ]
+    }
+  }
+}

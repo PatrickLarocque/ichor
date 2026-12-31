@@ -1,0 +1,13 @@
+namespace json_example
+
+fn cart(name: str, count: i64) -> str needs { Internationalization } {
+    std.text.join([Cart.t(.Title), Cart.t(.Greeting { name: name.clone() }), Cart.t(.Items { count })], "\n")
+}
+
+pub fn main() {
+    provide { std.sys.Host } {
+        for (_, locale) in LOCALES {
+            provide { Internationalization.WithLocale(locale) } { std.sys.Stdio.eprintln(cart("Vlad", 3)) }
+        }
+    }
+}

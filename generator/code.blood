@@ -1,0 +1,165 @@
+namespace generator
+
+priv struct Item { group: str, variant: str, key: str, message: Message }
+
+priv struct Translation { tag: str, name: str, numbers: Numbers, items: Vec<Item> }
+
+priv struct Locale { tag: str, name: str, suffix: str, whole: Vec<str>, parts: Vec<str> }
+
+priv fn read_translation(tag: str, move entries: Vec<Entry>) -> Translation fails { Unreadable } {
+    let numbers = numbers_of(tag) ?? fail Unreadable { why: "how `$tag` writes numbers is not known: add it to `numbers_of` in Ichor" }
+    entries.sort()
+    let items: Vec<Item> = []
+    for Entry { group, variant, key, text } in move entries {
+        if !is_name(group) || !is_name(variant) { fail Unreadable { why: "`$key` in `$tag` cannot be a name: it takes the letters a to z, digits, `-`, `_` and `.`" } }
+        if items.any({ item => item.group == group && item.variant == variant }) { fail Unreadable { why: "`$key` in `$tag` is there twice" } }
+        let message = read_message(text, numbers.family) catch { Unreadable { why } => fail Unreadable { why: "`$key` in `$tag`: $why" } }
+        items.push(Item { group, variant, key, message })
+    }
+    Translation { tag: tag.clone(), name: variant_name(tag), numbers, items }
+}
+
+priv fn check_same(first: Translation, other: Translation) fails { Unreadable } {
+    for item in first.items {
+        let same = other.items.find_index({ own => own.group == item.group && own.variant == item.variant }) ?? fail Unreadable { why: "`${other.tag}` does not have `${item.key}`" }
+        for value in item.message.values {
+            if !other.items[same].message.values.contains(value) { fail Unreadable { why: "`${item.key}` takes `${value.name}: ${value.ty}` in `${first.tag}` and not in `${other.tag}`" } }
+        }
+    }
+}
+
+priv fn quoted(text: str) -> str {
+    std.text.fmt_quoted(text).replace("$$", "$$$$")
+}
+
+priv fn write_text(form: Form, message: Message, mut locale: Locale) -> str {
+    if form.pieces.is_empty() { return "\"\"" }
+    let steps: Vec<str> = []
+    for piece in form.pieces {
+        match piece {
+            .Words(text) => {
+                if form.pieces.len() == 1 { locale.whole.push(text.clone()); return "Internationalization.text(${locale.whole.len() - 1})" }
+                steps.push("Internationalization.add_part(mut text, ${locale.parts.len()})")
+                locale.parts.push(text.clone())
+            }
+            .Value(name) => steps.push(match type_of(message, name) {
+                "str" => "text.push($name)"
+                "i64" => "add_integer(mut text, $name)"
+                _ => "text.push($name.localize())"
+            })
+        }
+    }
+    "{ let text = std.text.with_capacity(32); ${std.text.join(steps, "; ")}; text }"
+}
+
+priv fn write_pattern(key: str, has_plurals: bool) -> str {
+    let is_plural = category_of(key).is_some()
+    let pattern = if key == "*" { "_" } else if key.byte(0) <= '9' { key.clone() } else { ".${variant_name(key)}" }
+    if !has_plurals { pattern } else if is_plural { "_, $pattern" } else { "$pattern, _" }
+}
+
+priv fn exactness(form: Form) -> u64 {
+    form.keys.fold(0, { rank, key => rank * 3 + if key == "*" { 2 } else if category_of(key).is_some() { 1 } else { 0 } })
+}
+
+priv fn write_message(message: Message, mut locale: Locale) -> str {
+    if message.selectors.is_empty() { return write_text(message.forms[0], message, mut locale) }
+    let forms = message.forms.clone()
+    forms.sort_by_key(exactness)
+    let with_plurals = [type_of(message, message.selectors[at]) == "i64" && forms.any({ form => category_of(form.keys[at]).is_some() }) for at in 0..message.selectors.len()]
+    let chosen = [if with_plurals[at] { "${message.selectors[at]}, category(${message.selectors[at]})" } else { message.selectors[at].clone() } for at in 0..with_plurals.len()]
+    let arms = ["(${std.text.join([write_pattern(form.keys[at], with_plurals[at]) for at in 0..with_plurals.len()], ", ")}) => ${write_text(form, message, mut locale)}" for form in forms]
+    "match (${std.text.join(chosen, ", ")}) {\n            ${std.text.join(arms, "\n            ")}\n        }"
+}
+
+priv fn by_locale(translations: Vec<Translation>, codes: Vec<str>) -> str {
+    if codes.all({ code => code == codes[0] }) { return codes[0].clone() }
+    "match Internationalization.locale() { ${std.text.join([".${translations[at].name} => ${codes[at]}" for at in 0..codes.len()], ", ")} }"
+}
+
+priv fn write_enums(translations: Vec<Translation>, mut locales: Vec<Locale>) -> str {
+    let (code, variants, arms) = ("", "", "")
+    let items = translations[0].items
+    for at in 0..items.len() {
+        let Item { group, variant, message, .. } = items[at]
+        let codes = [write_message(translations[own].items[at].message, mut locales[own]) for own in 0..translations.len()]
+        let whole = locales.fold(0u64, { most, own => std.num.max(most, own.whole.len()) })
+        let parts = locales.fold(0u64, { most, own => std.num.max(most, own.parts.len()) })
+        for own in mut locales {
+            for _ in own.whole.len()..whole { own.whole.push("") }
+            for _ in own.parts.len()..parts { own.parts.push("") }
+        }
+        let fields = if message.values.is_empty() { "" } else { " { ${std.text.join(["${value.name}: ${value.ty}" for value in message.values], ", ")} }" }
+        let names = if message.values.is_empty() { "" } else { " { ${std.text.join([value.name.clone() for value in message.values], ", ")} }" }
+        variants.push("    $variant$fields\n")
+        arms.push("        .$variant$names => ${by_locale(translations, codes)}\n")
+        if at + 1 < items.len() && items[at + 1].group == group { continue }
+        code.push("\npub enum $group {\n$variants}\n\npub fn $group.t(message: $group) -> str needs { Internationalization } {\n    match message {\n$arms    }\n}\n")
+        variants = ""
+        arms = ""
+    }
+    code
+}
+
+priv fn write_numbers(translations: Vec<Translation>) -> str {
+    let written = ["ichor.add_integer(mut text, number, ${quoted(translation.numbers.separator)}, .${variant_name(translation.numbers.family.name())}, ${translation.numbers.separates_four_digits})" for translation in translations]
+    let plurals = ["ichor.category(number, .${variant_name(translation.numbers.family.name())})" for translation in translations]
+    "\npriv fn add_integer(mut text: str, number: i64) needs { Internationalization } { ${by_locale(translations, written)} }\npriv fn category(number: i64) -> ichor.Category needs { Internationalization } { ${by_locale(translations, plurals)} }\n"
+}
+
+priv fn write_words(name: str, ty: str, words: Vec<str>) -> str {
+    "\npriv fn $name(position: u64) -> $ty {\n    match position {\n${std.text.join(["        $at => ${quoted(words[at])}\n" for at in 0..words.len()], "")}        _ => \"\"\n    }\n}\n"
+}
+
+priv fn with_mistake(written: str, why: str) -> str {
+    "${written.split("\npriv const MISTAKE")[0]}\npriv const MISTAKE: () = ${quoted(why)}\n"
+}
+
+priv fn write_file(namespace_name: str, translations: Vec<Translation>) -> str fails { Unreadable } {
+    for other in translations[1..] { check_same(translations[0], other)?; check_same(other, translations[0])? }
+    let locales = [Locale { tag: translation.tag.clone(), name: translation.name.clone(), suffix: std.text.ascii_lower_str(translation.name), whole: [], parts: [] } for translation in translations]
+    let enums = write_enums(translations, mut locales)
+    let numbers = if enums.contains("add_integer(") || enums.contains("category(") { write_numbers(translations) } else { "" }
+    let variants = [locale.name.clone() for locale in locales]
+    let tags = ["(${quoted(locale.tag)}, .${locale.name})" for locale in locales]
+    let names = [".${locale.name} => ${quoted(locale.tag)}" for locale in locales]
+    let texts = [".${locale.name} => ichor.Texts { locale, shape, whole: [text_${locale.suffix}(position) for position in 0..${locale.whole.len()}], parts: [part_${locale.suffix}(position).to_owned() for position in 0..${locale.parts.len()}] }" for locale in locales]
+    let whole = [".${locale.name} => text_${locale.suffix}(position)" for locale in locales]
+    let parts = [".${locale.name} => text.push(part_${locale.suffix}(position))" for locale in locales]
+    let lists = ["${write_words("text_${locale.suffix}", "str", locale.whole)}${write_words("part_${locale.suffix}", "view str", locale.parts)}" for locale in locales]
+    "namespace $namespace_name
+
+@derive(Copy, Eq, std.Json)
+pub enum Locale { ${std.text.join(variants, ", ")} }
+
+pub const LOCALES: [(str, Locale); ${tags.len()}] = [${std.text.join(tags, ", ")}]
+
+pub fn Locale.tag(locale: Locale) -> str { match locale { ${std.text.join(names, ", ")} } }
+
+pub fn Locale.preferred(preferences: str) -> Option<Locale> { ichor.closest(LOCALES, preferences) }
+
+@inline
+pub fn Locale.texts(locale: Locale) -> ichor.Texts<Locale> {
+    let shape = ${std.hash.fnv1a(enums)}u64
+    match locale { ${std.text.join(texts, ", ")} }
+}
+
+pub service Internationalization {
+    fn locale() -> Locale
+    fn text(position: u64) -> str
+    fn add_part(mut text: str, position: u64)
+}
+
+pub layer Internationalization.WithLocale(locale: Locale): Internationalization {
+    fn locale() -> Locale { locale }
+    fn text(position: u64) -> str { match locale { ${std.text.join(whole, ", ")} } }
+    fn add_part(mut text: str, position: u64) { match locale { ${std.text.join(parts, ", ")} } }
+}
+
+pub layer Internationalization.WithTexts(texts: view ichor.Texts<Locale>): Internationalization {
+    fn locale() -> Locale { texts.locale }
+    fn text(position: u64) -> str { texts.whole[position].clone() }
+    fn add_part(mut text: str, position: u64) { text.push(texts.parts[position]) }
+}
+$numbers$enums${std.text.join(lists, "")}"
+}

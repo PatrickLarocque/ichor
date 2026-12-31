@@ -1,174 +1,97 @@
 # Ichor
 
-Ichor is a translation library for [Blood](https://github.com/anomalyco/blood). You write one set of `.msg` files per
-locale. Ichor generates Blood code from them, so the compiler checks every message name, value and locale.
+A translation library for [Blood](https://github.com/anomalyco/blood). It turns your message files into Blood code. A missing
+message, value or locale is then a compile error. It works on a server, and in a browser with blood-web.
 
-It works in a browser with blood-web and on a server.
+## Message files
 
-The format relies on two specifications. [Unicode MessageFormat 2](https://unicode.org/reports/tr35/tr35-messageFormat.html)
-(MF2) defines the text of each message and is stable. [Message resources](https://github.com/w3c/message-resources) defines
-the file around the messages. It is an early W3C proposal and can still change.
+Write one file per locale, in `.msg` or JSON. Ichor picks the format from the file extension. You can mix the two.
 
-## Example
+`fr.msg`:
 
 ```ini
-# fr.msg
 [cart]
 title = Panier
+greeting = Bonjour, {$name} !
 items = .input {$count :integer} .match $count
     0   {{Votre panier est vide}}
     one {{{$count} article}}
     *   {{{$count} articles}}
-pay = Payer {$total :shop.Price}
 ```
 
-```blood
-fn cart_page(count: i64, total: Price) -> str needs { Internationalization } {
-    std.text.join([Cart.t(.Title), Cart.t(.Items { count }), Cart.t(.Pay { total })], "\n")
+`en.json`:
+
+```json
+{
+  "cart": {
+    "title": "Cart",
+    "greeting": "Hello, {$name}!",
+    "items": {
+      "match": "$count :integer",
+      "0": "Your cart is empty",
+      "one": "{$count} item",
+      "*": "{$count} items"
+    }
+  }
 }
-
-provide { Internationalization.WithLocale(.Fr) } { cart_page(3, total) }
 ```
 
-`[cart]` becomes the enum `Cart`, each message becomes a variant, and each `{$value}` becomes a typed field. Code inside
-`provide` uses the locale you gave it, so you don't pass the locale to each function. A function that shows text declares
-`needs { Internationalization }`.
+| Value | Type in Blood |
+| --- | --- |
+| `{$name}` | `str` |
+| `{$count :integer}` | `i64` |
+| `{$price :shop.Price}` | Your own type, with a `localize` function |
 
-## Install
+You can also match on your own enum, with its variants as the keys.
 
-Add the library to your `package.blood`:
+Messages follow [Unicode MessageFormat 2](https://unicode.org/reports/tr35/tr35-messageFormat.html). `.msg` files follow the
+W3C [message resources](https://github.com/w3c/message-resources) proposal, which can still change. Your editor can use
+[`ichor.schema.json`](ichor.schema.json) to complete and check JSON files.
+
+## Setup
+
+Add the library to `package.blood`:
 
 ```blood
-Dep { name: "ichor", source: .Git { url: "https://github.com/PatrickLarocque/ichor.git", rev: "<commit>", path: "ichor" } }
+Dep { name: "ichor", source: .Git { url: "https://github.com/PatrickLarocque/ichor.git", branch: "main", path: "ichor" } }
 ```
 
-Build the generator from a copy of this repository:
+Build the generator from a copy of this repository, then run it on the folder with your message files:
 
 ```sh
-cd msg && blood build -o ~/.local/bin/ichor
+cd generator && blood build -o ~/.local/bin/ichor
+ichor path/to/messages --watch
 ```
 
-Then run it on the folder that has your `.msg` files:
+It writes `messages.gen.blood` in that folder. Commit that file. The folder also needs a Blood file of your own, because
+Ichor takes the namespace from it.
 
-```sh
-ichor path/to/messages            # once
-ichor path/to/messages --watch    # each time a file changes
+## Use
+
+```blood
+fn cart_page(count: i64) -> str needs { Internationalization } {
+    "${Cart.t(.Title)}: ${Cart.t(.Items { count })}"
+}
 ```
 
-It writes `messages.gen.blood` in that folder. Commit this file. The folder also needs a Blood file of your own, because
-Ichor reads the namespace from it.
-
-## Locales
-
-The files define the locales. With `en.msg` and `fr.msg`, Ichor generates:
-
-| Name | Use |
-| --- | --- |
-| `enum Locale { En, Fr }` | The locales you support |
-| `Locale.preferred(text)` | The first supported locale in a tag such as `fr-CA`, or in an `Accept-Language` header |
-| `Locale.tag(locale)` | The tag, such as `"fr"` |
-| `Locale.texts(locale)` | All the text of one locale, to send to a browser or to start one with |
-| `Internationalization.WithLocale(locale)` | Uses text compiled into the program |
-| `Internationalization.WithTexts(texts)` | Uses text loaded while the program runs |
-
-To add a locale, add its file. Code that matches on `Locale` then doesn't compile until it handles the new one.
-
-### On a server
-
-Choose the locale for each request:
+On a server, choose the locale for each request:
 
 ```blood
 let locale = Locale.preferred(accept_language) ?? .En
-provide { Internationalization.WithLocale(locale) } { cart_page(count, total) }
+provide { Internationalization.WithLocale(locale) } { cart_page(count) }
 ```
 
-### In a browser
-
-Start with one locale and load the others when someone chooses them. Only the locales that your code names in `texts` are
-compiled into the module. Keep `ichor.Locales` in the state of your app:
+In a browser, start with one locale and fetch the others when you need them:
 
 ```blood
-pub struct State { locales: ichor.Locales<Locale> }
-
-State { locales: ichor.Locales.start(Locale.Fr.texts()) }
+let locales = ichor.Locales.start(Locale.Fr.texts())
+if !locales.activate(.En) { /* fetch std.json.encode(Locale.En.texts()) from your server */ }
+locales.load(received)
+provide { Internationalization.WithTexts(locales.texts()) } { cart_page(count) }
 ```
-
-One locale is active at a time. `activate` returns `false` when its text isn't loaded yet:
-
-```blood
-if !state.locales.activate(locale) { to.fetch(web.Request.get("/${locale.tag()}.json")) }
-```
-
-When the response arrives, load it. The page keeps the previous locale until then:
-
-```blood
-state.locales.load(std.json.decode<ichor.Texts<Locale>>(response.text())?)
-```
-
-Use the active locale where you draw:
-
-```blood
-provide { Internationalization.WithTexts(state.locales.texts()) } { cart(mut v, state.count) }
-```
-
-The server creates the JSON with `std.json.encode(Locale.En.texts())`. `load` ignores text from a build that has
-different messages.
-
-## Message files
-
-Name files `fr.msg`, or `cart.fr.msg` to split a locale into several files. They follow the message resources proposal:
-
-- Each line is `key = message`. Indented lines continue the message above.
-- `[cart]` puts the keys below it in the enum `Cart`.
-- Lines that start with `#` or `@` are ignored.
-
-Messages use this part of MF2:
-
-| In a message | In Blood |
-| --- | --- |
-| `{$who}` | A field `who: str` |
-| `{$count :integer}` | A field `count: i64`, shown with the locale's thousands separator |
-| `{$total :shop.Price}` | A field `total: shop.Price`, shown by your `localize` function |
-| `.match $count` with `0`, `one`, `few`, `many`, `*` | Chooses by exact number, then by the locale's plural rule |
-| `.input {$status :shop.Status} .match $status` with `open`, `closed` | Chooses by the variant of your enum |
-
-`localize` takes your value and returns the text for the current locale:
-
-```blood
-pub fn Price.localize(price: Price) -> str needs { Internationalization } {
-    match Internationalization.locale() { .Fr => "${price.dollars} $$", .En => "$$${price.dollars}" }
-}
-```
-
-Ichor doesn't support `.local`, markup, decimals, currencies, dates or ordinals. For those, use a type with `localize`, or
-pass a `str` that is already formatted.
-
-## Errors
-
-The generator reports:
-
-- a message that one locale has and another doesn't
-- a value whose name or type differs between locales
-- a plural form that the language doesn't have, such as `few` in English
-- a number `.match` without `*`
-
-The Blood compiler reports:
-
-- a wrong message name, or a value of the wrong type
-- an enum variant that a message doesn't cover
-- a type used in a message that has no `localize`
 
 ## Tests
 
-```sh
-cd ichor && blood test
-cd msg && blood test
-cd example && blood run
-```
+Run `blood test`. [`examples`](examples) has a program for each format.
 
-`msg/icu_tests.blood` compares plural rules and thousands separators with ICU 78 for 47 languages. Negative numbers always
-use `-`, although a few languages use a different sign.
-
-## Credits
-
-The `t` function and the use of enum variants for messages come from [Parla](https://github.com/parlajs/parla-blood).
+The `t` function comes from [Parla](https://github.com/parlajs/parla-blood).

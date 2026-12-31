@@ -1,0 +1,48 @@
+namespace generator
+
+const GENERATED_FILE: str = "messages.gen.blood"
+
+priv fn namespace_of(folder: str, files: Vec<str>) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, Unreadable } {
+    for file in files {
+        if !file.ends_with(".blood") || file == GENERATED_FILE || file == "package.blood" { continue }
+        for line in std.sys.Fs.read_text(std.path.join(folder, file))?.lines() {
+            if line.starts_with("namespace ") { return line[10..].trim() }
+        }
+    }
+    fail Unreadable { why: "$folder: no Blood file here says what `namespace` the messages go in" }
+}
+
+pub fn write_folder(folder: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, Unreadable } {
+    let files = [entry.name.clone() for entry in std.sys.Fs.list(folder)? if !entry.hidden]
+    files.sort()
+    let namespace_name = namespace_of(folder, files)?
+    let sources = [Source { file: file.clone(), text: std.sys.Fs.read_text(std.path.join(folder, file))? } for file in files if file.ends_with(".msg") || file.ends_with(".json")]
+    let path = std.path.join(folder, GENERATED_FILE)
+    let written = if std.sys.Fs.exists(path)? { std.sys.Fs.read_text(path)? } else { "namespace $namespace_name\n" }
+    let result = try write_sources(namespace_name, sources)
+    let text = match result {
+        .Ok(code) => "// Written by Ichor from the message files here. Change those instead.\n$code"
+        .Err(Unreadable { why }) => with_mistake(written, why)
+    }
+    if text != written {
+        std.sys.write_text(path, text)?
+        std.sys.Stdio.eprintln("wrote $path")
+    }
+    if result is .Err(problem) { fail problem }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.is_empty() { std.sys.Stdio.eprintln("name the folder that has the .msg or .json files"); return 1 }
+        let problem = ""
+        while true {
+            let found = try { write_folder(args[0])?; "" } catch { Unreadable { why } => why, std.sys.IoError { path, .. } => "$path cannot be read or written", std.Malformed { .. } => "${args[0]} has a file that is not UTF-8" }
+            if found != problem && !found.is_empty() { std.sys.Stdio.eprintln(found) }
+            if !args.contains("--watch") { return if found.is_empty() { 0 } else { 1 } }
+            problem = found
+            std.time.sleep(std.time.millis(200))
+        }
+        0
+    }
+}

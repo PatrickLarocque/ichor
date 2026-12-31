@@ -1,4 +1,4 @@
-namespace msg
+namespace generator
 
 const COUNTS: [i64; 137] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 1000, 1001, 1011, 1000000, 1000001, 2000000]
 
@@ -52,19 +52,20 @@ const ICU: [(str, str, str); 47] = [
     ("fil", "1111o1o11o1111o1o11o1111o1o11o1111o1o11o1111o1o11o1111o1o11o1111o1o11o1111o1o11o1111o1o11o1111o1o11o1111o1o11o1111o1o11o1111o1o11o1111111", "1,234|12,345|1,234,567")
 ]
 
-test "every language counts and writes numbers as ICU does" {
+priv fn letter(category: ichor.Category) -> str {
+    match category { .Zero => "z", .One => "1", .Two => "2", .Few => "f", .Many => "m", .Other => "o" }
+}
+
+test "every language counts and writes numbers as ICU does, and has only the plural forms that ICU has" {
     for (tag, plurals, numbers) in ICU {
         let known = numbers_of(tag) ?? fail std.NotFound {}
-        let said = ""
-        for count in COUNTS {
-            said.push(match ichor.category(count, known.family) { .Zero => "z", .One => "1", .Two => "2", .Few => "f", .Many => "m", .Other => "o" })
+        assert "$tag ${std.text.join([letter(ichor.category(count, known.family)) for count in COUNTS], "")}" == "$tag $plurals"
+        for form in ["zero", "one", "two", "few", "many"] {
+            let text = ".input {$$n :integer} .match $$n $form {{a}} * {{b}}"
+            let is_read = try { read_message(text, known.family)? } is .Ok(_)
+            assert "$tag $form $is_read" == "$tag $form ${plurals.contains(letter(category_of(form) ?? .Other))}"
         }
-        assert "$tag $said" == "$tag $plurals"
-        let written = ""
-        for n in [1234i64, 12345, 1234567] {
-            if !written.is_empty() { written.push("|") }
-            ichor.add_integer(mut written, n, known.separator, known.family, known.separates_four_digits)
-        }
-        assert "$tag $written" == "$tag $numbers"
+        let written = [{ let text = ""; ichor.add_integer(mut text, number, known.separator, known.family, known.separates_four_digits); text } for number in [1234i64, 12345, 1234567]]
+        assert "$tag ${std.text.join(written, "|")}" == "$tag $numbers"
     }
 }

@@ -1,5 +1,5 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Ichor messages",
   "description": "The messages of one locale, in sections.",
   "type": "object",
@@ -7,10 +7,10 @@
   "additionalProperties": {
     "anyOf": [
       { "type": "string", "description": "A message outside a section." },
-      { "type": "object", "description": "A section, which becomes an enum.", "additionalProperties": { "$ref": "#/definitions/message" } }
+      { "type": "object", "description": "A section, which becomes an enum.", "additionalProperties": { "$ref": "#/$defs/message" } }
     ]
   },
-  "definitions": {
+  "$defs": {
     "message": {
       "anyOf": [
         { "type": "string", "description": "A text, with values such as {$name}, {$count :integer} or {$total :shop.Price}." },

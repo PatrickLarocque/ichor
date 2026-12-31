@@ -1,4 +1,4 @@
-namespace msg
+namespace generator
 
 priv struct Numbers { family: ichor.Family, separator: str, separates_four_digits: bool }
 

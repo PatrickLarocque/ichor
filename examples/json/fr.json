@@ -1,0 +1,13 @@
+{
+  "$schema": "../../ichor.schema.json",
+  "cart": {
+    "title": "Panier",
+    "greeting": "Bonjour, {$name} !",
+    "items": {
+      "match": "$count :integer",
+      "0": "Votre panier est vide",
+      "one": "{$count} article",
+      "*": "{$count} articles"
+    }
+  }
+}

@@ -1,6 +1,6 @@
-namespace msg
+namespace generator
 
-priv fn read_json_entries(text: str, tag: str, default_group: str) -> Vec<Entry> fails { Unreadable } {
+priv fn read_json(text: str, tag: str, default_group: str) -> Vec<Entry> fails { Unreadable } {
     let file = std.json.Value.parse(text) catch { bad => fail Unreadable { why: bad.format_in(std.bytes.of_str(text)) } }
     let .Object { keys, values } = file else { fail Unreadable { why: "a file is an object of sections and messages" } }
     let entries: Vec<Entry> = []

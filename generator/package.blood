@@ -1,8 +1,9 @@
 Package {
-    name: "msg"
+    name: "generator"
     version: "0.1.0"
-    entry: "msg.main"
+    entry: "generator.main"
     caps: [.Fs, .Stdio, .Env, .Clock]
     test_caps: [.Fs]
     deps: [Dep { name: "ichor", source: .Workspace }]
+    test_deps: [Dep { name: "verify", source: .Blood }]
 }

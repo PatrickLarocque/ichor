@@ -3,14 +3,16 @@
 [cart]
 title = Panier
 items = .input {$count :integer} .match $count
-    0   {{Votre panier est vide}}
-    one {{{$count} article}}
     *   {{{$count} articles}}
+    many {{{$count} d’articles}}
+    one {{{$count} article}}
+    0   {{Votre panier est vide}}
 pay = Payer {$total :example.Cents}
 
 [order]
 title = Votre commande
 thanks = Merci, {$name} !
+terms = « Standard » : 5 $ \\ \{gratuit\} dès 50 $
 
 # Où en est le colis.
 status = .input {$status :example.Status} .match $status

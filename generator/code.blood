@@ -1,4 +1,4 @@
-namespace msg
+namespace generator
 
 priv struct Translation { tag: str, numbers: Numbers, entries: Vec<Entry>, messages: Vec<Message> }
 
@@ -10,6 +10,7 @@ priv fn read_translation(tag: str, move entries: Vec<Entry>) -> Translation fail
     let messages: Vec<Message> = []
     for at in 0..entries.len() {
         let Entry { key, group, variant, text } = entries[at]
+        if !is_name(group) || !is_name(variant) { fail Unreadable { why: "`$key` in `$tag` cannot be a name: it takes the letters a to z, digits, `-`, `_` and `.`" } }
         if at > 0 && entries[at - 1].group == group && entries[at - 1].variant == variant { fail Unreadable { why: "`$key` in `$tag` is there twice" } }
         messages.push(read_message(text, numbers.family) catch { Unreadable { why } => fail Unreadable { why: "`$key` in `$tag`: $why" } })
     }

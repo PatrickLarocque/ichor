@@ -1,4 +1,4 @@
-namespace msg
+namespace generator
 
 const GENERATED_FILE: str = "messages.gen.blood"
 
@@ -10,28 +10,6 @@ priv fn namespace_of(folder: str, files: Vec<str>) -> str needs { std.sys.Fs } f
         }
     }
     fail Unreadable { why: "$folder: no Blood file here says what `namespace` the messages go in" }
-}
-
-priv struct Source { file: str, text: str }
-
-priv fn read_source(source: Source, tag: str) -> Vec<Entry> fails { Unreadable } {
-    let parts = source.file.split(".")
-    let group = if parts.len() == 2 { "messages" } else { parts[0].clone() }
-    if source.file.ends_with(".json") { read_json_entries(source.text, tag, group)? } else { read_entries(source.text, tag, group)? }
-}
-
-priv fn write_sources(namespace_name: str, sources: Vec<Source>) -> str fails { Unreadable } {
-    let tags: Vec<str> = []
-    let entries: Vec<Entry> = []
-    for source in sources {
-        let parts = source.file.split(".")
-        let tag = parts[parts.len() - 2].replace("_", "-")
-        entries.append_cloned(read_source(source, tag) catch { Unreadable { why } => fail Unreadable { why: "${source.file}: $why" } })
-        if !tags.contains(tag) { tags.push(tag) }
-    }
-    if tags.is_empty() { fail Unreadable { why: "there are no `.msg` or `.json` files" } }
-    tags.sort()
-    write_file(namespace_name, [read_translation(tag, entries.filter({ entry => entry.tag == tag }))? for tag in tags])?
 }
 
 pub fn write_folder(folder: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, Unreadable } {
@@ -56,7 +34,7 @@ pub fn write_folder(folder: str) needs { std.sys.Fs, std.sys.Stdio } fails { std
 pub fn main() -> u8 {
     provide { std.sys.Host } {
         let args = std.os.args()
-        if args.is_empty() { std.sys.Stdio.eprintln("name the folder that has the .msg files"); return 1 }
+        if args.is_empty() { std.sys.Stdio.eprintln("name the folder that has the .msg or .json files"); return 1 }
         let problem = ""
         while true {
             let found = try { write_folder(args[0])?; "" } catch { Unreadable { why } => why, std.sys.IoError { path, .. } => "$path cannot be read or written", std.Malformed { .. } => "${args[0]} has a file that is not UTF-8" }

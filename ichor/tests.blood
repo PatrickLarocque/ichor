@@ -1,32 +1,61 @@
 namespace ichor
 
-@derive(Copy, Eq, std.Json, Show)
-priv enum Spoken { English, French }
+const LETTERS: [str; 8] = ["a", "é", " ", "\"", "\\", "{", "\n", "$$"]
 
-priv fn texts(locale: Spoken, word: str, shape: u64) -> Texts<Spoken> { Texts { locale, shape, whole: [word.clone()], parts: [] } }
+priv fn any_text(mut tape: std.Tape) -> str { std.text.join([LETTERS[tape.pick(8)].clone() for _ in 0..tape.pick(6)], "") }
 
-test "a locale becomes the active one when its texts are there" {
-    let locales = Locales.start(texts(.English, "Cart", 1))
-    assert !locales.activate(.French)
-    assert locales.active == .English
-    let received: Texts<Spoken> = std.json.decode(std.json.encode(texts(.French, "Panier", 1)))?
-    locales.load(received)
-    assert locales.active == .French
-    assert locales.texts().whole == ["Panier"]
-    assert locales.activate(.English)
-    assert locales.texts().whole == ["Cart"]
+priv fn any_texts(mut tape: std.Tape, locale: u64, shape: u64) -> Texts<u64> {
+    Texts { locale, shape, whole: [any_text(mut tape) for _ in 0..3], parts: [any_text(mut tape) for _ in 0..3] }
 }
 
-test "texts of another build are left out" {
-    let locales = Locales.start(texts(.English, "Cart", 1))
-    let _ = locales.activate(.French)
-    locales.load(texts(.French, "Panier", 2))
-    assert locales.active == .English
+test "the active locale is the last one asked for whose texts are there" {
+    verify.property(seed: 1, trials: 500) { mut tape =>
+        let locales = Locales.start(any_texts(mut tape, 0, 1))
+        let loaded: Vec<u64> = [0]
+        let (asked, active) = (0u64, 0u64)
+        let holds = true
+        for _ in 0..tape.pick(12) {
+            let locale = tape.pick(4)
+            if tape.bool() {
+                asked = locale
+                holds = holds && locales.activate(locale) == loaded.contains(locale)
+            } else {
+                let shape = tape.pick(2)
+                locales.load(any_texts(mut tape, locale, shape))
+                if shape == 1 { loaded.push(locale) }
+            }
+            if loaded.contains(asked) { active = asked }
+            holds = holds && locales.active == active && locales.texts().locale == active && locales.texts().shape == 1
+        }
+        holds
+    }
 }
 
-test "the closest locale to what a visitor prefers" {
-    let spoken: [(str, Spoken); 2] = [("en", .English), ("fr-CA", .French)]
-    assert closest(spoken, "de, fr-FR;q=0.9, en;q=0.8") == .Some(.French)
-    assert closest(spoken, "EN-us") == .Some(.English)
-    assert closest(spoken, "ja") == .None
+test "texts survive the trip to a browser" {
+    verify.property(seed: 2, trials: 300) { mut tape =>
+        let sent = any_texts(mut tape, tape.pick(4), 1)
+        let received: Texts<u64> = std.json.decode(std.json.encode(sent)) catch { std.json.Bad { .. } => return false }
+        received.locale == sent.locale && received.whole == sent.whole && received.parts == sent.parts
+    }
+}
+
+test "the first preference that is spoken is chosen, whatever its case, region or weight" {
+    let spoken: [(str, u64); 3] = [("en", 0), ("fr-CA", 1), ("pt", 2)]
+    verify.property(seed: 3, trials: 300) { mut tape =>
+        let unknown = [["ja", "de-CH", "", "*;q=0.1", "e"][tape.pick(5)].clone() for _ in 0..tape.pick(4)]
+        let wanted = tape.pick(3)
+        let written = [["en", "EN-us", "en;q=0.8"], ["fr", "FR-ca", " fr-FR;q=0.9"], ["pt", "pt-BR", "PT ; q=1"]][wanted][tape.pick(3)].clone()
+        let nobody = std.text.join(unknown, ",")
+        closest(spoken, nobody) == .None && closest(spoken, "$nobody,$written,en,fr") == .Some(wanted)
+    }
+}
+
+test "a number keeps its digits, and only its first group is short" {
+    verify.property(seed: 4, trials: 1000) { mut tape =>
+        let number = tape.draw<i64>()
+        let written = ""
+        add_integer(mut written, number, ",", if tape.bool() { .Hindi } else { .English }, tape.bool())
+        let groups = written.split(",")
+        written.replace(",", "") == "$number" && (groups.len() == 1 || groups[groups.len() - 1].len() == 3)
+    }
 }

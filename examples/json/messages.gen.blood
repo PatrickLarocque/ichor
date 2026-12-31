@@ -1,5 +1,5 @@
 // Written by Ichor from the message files here. Change those instead.
-namespace example
+namespace json_example
 
 @derive(Copy, Eq, std.Json)
 pub enum Locale { En, Fr }
@@ -12,8 +12,8 @@ pub fn Locale.preferred(preferences: str) -> Option<Locale> { ichor.closest(LOCA
 
 @inline
 pub fn Locale.texts(locale: Locale) -> ichor.Texts<Locale> {
-    let shape = 1642433030168855190u64
-    match locale { .En => ichor.Texts { locale, shape, whole: [text_en(position) for position in 0..6], parts: [part_en(position).to_owned() for position in 0..5] }, .Fr => ichor.Texts { locale, shape, whole: [text_fr(position) for position in 0..6], parts: [part_fr(position).to_owned() for position in 0..5] } }
+    let shape = 6044947061155269430u64
+    match locale { .En => ichor.Texts { locale, shape, whole: [text_en(position) for position in 0..2], parts: [part_en(position).to_owned() for position in 0..4] }, .Fr => ichor.Texts { locale, shape, whole: [text_fr(position) for position in 0..2], parts: [part_fr(position).to_owned() for position in 0..4] } }
 }
 
 pub service Internationalization {
@@ -38,38 +38,20 @@ priv fn add_integer(mut text: str, number: i64) needs { Internationalization } {
 priv fn category(number: i64) -> ichor.Category needs { Internationalization } { match Internationalization.locale() { .En => ichor.category(number, .English), .Fr => ichor.category(number, .French) } }
 
 pub enum Cart {
+    Greeting { name: str }
     Items { count: i64 }
-    Pay { total: example.Cents }
     Title
 }
 
 pub fn Cart.t(message: Cart) -> str needs { Internationalization } {
     match message {
+        .Greeting { name } => { let text = std.text.with_capacity(32); Internationalization.add_part(mut text, 0); text.push(name); Internationalization.add_part(mut text, 1); text }
         .Items { count } => match (count, category(count)) {
             (0, _) => Internationalization.text(0)
-            (_, .One) => { let text = std.text.with_capacity(32); add_integer(mut text, count); Internationalization.add_part(mut text, 0); text }
-            (_, _) => { let text = std.text.with_capacity(32); add_integer(mut text, count); Internationalization.add_part(mut text, 1); text }
+            (_, .One) => { let text = std.text.with_capacity(32); add_integer(mut text, count); Internationalization.add_part(mut text, 2); text }
+            (_, _) => { let text = std.text.with_capacity(32); add_integer(mut text, count); Internationalization.add_part(mut text, 3); text }
         }
-        .Pay { total } => { let text = std.text.with_capacity(32); Internationalization.add_part(mut text, 2); text.push(total.localize()); text }
         .Title => Internationalization.text(1)
-    }
-}
-
-pub enum Order {
-    Status { status: example.Status }
-    Thanks { name: str }
-    Title
-}
-
-pub fn Order.t(message: Order) -> str needs { Internationalization } {
-    match message {
-        .Status { status } => match (status) {
-            (.Packing) => Internationalization.text(2)
-            (.OnItsWay) => Internationalization.text(3)
-            (.Delivered) => Internationalization.text(4)
-        }
-        .Thanks { name } => { let text = std.text.with_capacity(32); Internationalization.add_part(mut text, 3); text.push(name); Internationalization.add_part(mut text, 4); text }
-        .Title => Internationalization.text(5)
     }
 }
 
@@ -77,21 +59,16 @@ priv fn text_en(position: u64) -> str {
     match position {
         0 => "Your cart is empty"
         1 => "Cart"
-        2 => "We are packing your order"
-        3 => "Your order is on its way"
-        4 => "Delivered"
-        5 => "Your order"
         _ => ""
     }
 }
 
 priv fn part_en(position: u64) -> view str {
     match position {
-        0 => " item"
-        1 => " items"
-        2 => "Pay "
-        3 => "Thank you, "
-        4 => "!"
+        0 => "Hello, "
+        1 => "!"
+        2 => " item"
+        3 => " items"
         _ => ""
     }
 }
@@ -100,21 +77,16 @@ priv fn text_fr(position: u64) -> str {
     match position {
         0 => "Votre panier est vide"
         1 => "Panier"
-        2 => "On prépare votre commande"
-        3 => "Votre commande est en route"
-        4 => "Livrée"
-        5 => "Votre commande"
         _ => ""
     }
 }
 
 priv fn part_fr(position: u64) -> view str {
     match position {
-        0 => " article"
-        1 => " articles"
-        2 => "Payer "
-        3 => "Merci, "
-        4 => " !"
+        0 => "Bonjour, "
+        1 => " !"
+        2 => " article"
+        3 => " articles"
         _ => ""
     }
 }

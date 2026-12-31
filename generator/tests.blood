@@ -122,7 +122,7 @@ test "the order of the texts does not matter, and every number has one" {
         for at in 1..turned.len() { turned.swap(at, tape.pick(at + 1)) }
         let start = "m = .input {$$a :integer} .input {$$b :integer} .match $$a $$b "
         let code = generated([("cart.en.msg", "$start${std.text.join(forms, "")}")])
-        code.contains("pub enum Cart") && code == generated([("cart.en.msg", "$start${std.text.join(turned, "")}")]) && generated([("cart.en.msg", "$start${std.text.join(forms[0..6], "")}")]).contains("`.match a` needs a `*`")
+        code.contains("pub enum Cart") && code == generated([("cart.en.msg", "$start${std.text.join(turned, "")}")]) && generated([("cart.en.msg", "$start${std.text.join([form.clone() for form in forms[0..6]], "")}")]).contains("`.match a` needs a `*`")
     }
 }
 

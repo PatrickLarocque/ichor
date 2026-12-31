@@ -3,23 +3,27 @@ namespace generator
 fn read_msg(text: str) -> Vec<(str, str)> fails { GeneratorError } {
     let texts: Vec<(str, str)> = []
     let section = ""
-    let outer: Option<u64> = .None
-    for line in text.lines() {
-        let content = line.trim()
-        if content.is_empty() { continue }
-        let indent = line.len() - line.trim_start().len()
-        let continues = outer is .Some(width) && indent > width
-        if outer.is_none() { outer = .Some(indent) }
-        let is_comment = content.starts_with("#") || content.starts_with("@") || content == "---"
-        if continues {
-            let (key, start) = texts.try_pop() ?? fail .InvalidLine { line: content }
-            texts.push((key, "$start\n$content"))
-        } else if try { content.strip_prefix("[")?.strip_suffix("]")? } is .Ok(name) {
-            section = "$name."
-        } else if !is_comment {
-            let pair = content.split_once("=") ?? fail .InvalidLine { line: content }
-            texts.push(("$section${pair.before.trim()}", pair.after.trim()))
+    for entry in join_indented(text.lines()) {
+        let heading: Option<str> = try { entry.strip_prefix("[")?.strip_suffix("]")? }
+        let is_comment = entry == "---" || entry.starts_with("#") || entry.starts_with("@")
+        match heading {
+            .Some(name) => section = "$name."
+            .None if is_comment => continue
+            .None => {
+                let pair = entry.split_once("=") ?? fail .InvalidLine { line: entry.clone() }
+                texts.push(("$section${pair.before.trim()}", pair.after.trim()))
+            }
         }
     }
     texts
+}
+
+fn join_indented(lines: Vec<str>) -> Vec<str> {
+    let entries: Vec<str> = []
+    for line in lines.filter({ line => !line.trim().is_empty() }) {
+        let is_indented = line.starts_with(" ") || line.starts_with("\t")
+        let start = if is_indented { entries.try_pop() ?? "" } else { "" }
+        entries.push("$start\n$line".trim())
+    }
+    entries
 }

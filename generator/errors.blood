@@ -8,8 +8,7 @@ enum GeneratorError {
     UnknownLanguage { tag: str }
     InvalidName { name: str }
     DuplicateMessage { key: str }
-    MissingMessage { key: str, tag: str }
-    DifferentValues { key: str, tag: str, values: str, other_tag: str, other_values: str }
+    MissingMessage { message: str, tag: str, other_tag: str }
     InvalidJson { reason: str }
     InvalidJsonFile
     InvalidJsonMessage
@@ -32,9 +31,7 @@ fn GeneratorError.message(error: GeneratorError) -> str {
         .UnknownLanguage { tag } => "Ichor does not know the language `$tag`: add it to `ichor/rules.blood`"
         .InvalidName { name } => "`$name` is not a name: start with a letter, then use letters from a to z, digits and `_`"
         .DuplicateMessage { key } => "there are two messages `$key`"
-        .MissingMessage { key, tag } => "`$tag` does not have the message `$key`"
-        .DifferentValues { key, tag, values, other_tag, other_values } =>
-            "`$key` has the values `$values` in `$tag`, but `$other_values` in `$other_tag`"
+        .MissingMessage { message, tag, other_tag } => "`$tag` does not have `$message`, which `$other_tag` has"
         .InvalidJson { reason } => reason.clone()
         .InvalidJsonFile => "a file must be an object of sections and messages"
         .InvalidJsonMessage => "a message must be a text, or an object of texts with a `match`"

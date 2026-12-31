@@ -55,14 +55,14 @@ test "only the last error stays in the generated file" {
 }
 
 test "json and msg files make the same code" {
-    let msg = r"
-        [cart]
-        title = Your cart
-        items = .match $count :integer
-            0   {{Empty}}
-            one {{{$count} item}}
-            *   {{{$count} items}}
-    "
+    let msg = """
+    [cart]
+    title = Your cart
+    items = .match $$count :integer
+        0   {{Empty}}
+        one {{{$$count} item}}
+        *   {{{$$count} items}}
+    """
     let json = r#"{
         "cart": {
             "title": "Your cart",
@@ -90,19 +90,15 @@ test "a value may get its type after its first use" {
     assert code_or_error([source("en.msg", r"m = {$n} of {$n :integer}")]).contains("M { n: i64 }")
 }
 
-test "a value may be named `text`" {
-    assert code_or_error([source("en.msg", r"m = Say {$text}")]).contains("_text.push(text)")
-}
-
 test "a locale with fewer plural forms still has a text at every position" {
-    let english = r"
-        items = .match $n :integer one {{item}} * {{items}}
-        title = Cart
-    "
-    let japanese = r"
-        items = .match $n :integer * {{items}}
-        title = Cart
-    "
+    let english = """
+    items = .match $$n :integer one {{item}} * {{items}}
+    title = Cart
+    """
+    let japanese = """
+    items = .match $$n :integer * {{items}}
+    title = Cart
+    """
     let locales = read_locales([source("en.msg", english), source("ja.msg", japanese)])?
     let _ = write_messages(mut locales)
     assert locales[0].texts == ["item", "items", "Cart"]
@@ -136,10 +132,10 @@ test "an invalid message is refused with the reason" {
 
 test "every locale must have the same messages with the same values" {
     let examples = [
-        ("", "`fr` does not have the message `Messages.Hello`")
-        (r"hello = Salut", "`Messages.Hello` has the values")
-        (r"hello = Salut {$name :integer}", "`Messages.Hello` has the values")
-        ("hello = Salut {$$name}\nbye = Salut", "`en` does not have the message `Messages.Bye`")
+        ("", "`fr` does not have `Messages.Hello { name: str }`, which `en` has")
+        (r"hello = Salut", "`fr` does not have `Messages.Hello { name: str }`, which `en` has")
+        (r"hello = Salut {$name :integer}", "`fr` does not have `Messages.Hello { name: str }`, which `en` has")
+        ("hello = Salut {$$name}\nbye = Salut", "`en` does not have `Messages.Bye`, which `fr` has")
     ]
     for (french, reason) in examples {
         let error = code_or_error([source("en.msg", r"hello = Hello {$name}"), source("fr.msg", french)])

@@ -50,12 +50,6 @@ fn letter(category: Category) -> str {
     match category { .Zero => "z", .One => "1", .Two => "2", .Few => "f", .Many => "m", .Other => "o" }
 }
 
-fn written(rules: LocaleRules, number: i64) -> str {
-    let text = ""
-    rules.add_integer(mut text, number)
-    text
-}
-
 test "plural forms are those of ICU" {
     let counts = [count for count in 0i64..131]
     counts.append_copy([1000, 1001, 1011, 1_000_000, 1_000_001, 2_000_000])
@@ -75,7 +69,7 @@ test "numbers are written as ICU writes them" {
     for (expected, tags) in NUMBERS {
         for tag in tags.split_whitespace() {
             let rules = find_rules(tag) ?? fail std.NotFound {}
-            let numbers = std.text.join([written(rules, number) for number in [1234i64, 12345, 1234567]], "|")
+            let numbers = std.text.join([rules.integer(number) for number in [1234i64, 12345, 1234567]], "|")
             assert "$tag $numbers" == "$tag $expected"
         }
     }

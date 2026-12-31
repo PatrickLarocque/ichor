@@ -28,7 +28,7 @@ pub fn Locale.rules(locale: Locale) -> ichor.LocaleRules {
 @inline
 pub fn Locale.texts(locale: Locale) -> ichor.Texts<Locale> {
     let texts = [text_at(locale, position) for position in 0..6]
-    ichor.Texts { locale, shape: 17744371223408051080u64, texts }
+    ichor.Texts { locale, shape: 948081806200360508u64, texts }
 }
 
 pub service Internationalization {
@@ -54,27 +54,11 @@ pub enum Cart {
 
 pub fn Cart.t(message: Cart) -> str needs { Internationalization } {
     match message {
-        .Greeting { name } => {
-            let _text = std.text.with_capacity(32)
-            _text.push(Internationalization.text(0))
-            _text.push(name)
-            _text.push(Internationalization.text(1))
-            _text
-        }
+        .Greeting { name } => "${Internationalization.text(0)}${name}${Internationalization.text(1)}"
         .Items { count } => match (count, Internationalization.locale().rules().category(count)) {
             (0, _) => Internationalization.text(2)
-            (_, .One) => {
-                let _text = std.text.with_capacity(32)
-                Internationalization.locale().rules().add_integer(mut _text, count)
-                _text.push(Internationalization.text(3))
-                _text
-            }
-            _ => {
-                let _text = std.text.with_capacity(32)
-                Internationalization.locale().rules().add_integer(mut _text, count)
-                _text.push(Internationalization.text(4))
-                _text
-            }
+            (_, .One) => "${Internationalization.locale().rules().integer(count)}${Internationalization.text(3)}"
+            _ => "${Internationalization.locale().rules().integer(count)}${Internationalization.text(4)}"
         }
         .Title => Internationalization.text(5)
     }
@@ -82,23 +66,25 @@ pub fn Cart.t(message: Cart) -> str needs { Internationalization } {
 
 priv fn text_at(locale: Locale, position: u64) -> str {
     match locale {
-        .En => match position {
-            0 => "Hello, "
-            1 => "!"
-            2 => "Your cart is empty"
-            3 => " item"
-            4 => " items"
-            5 => "Cart"
-            _ => ""
-        }
-        .Fr => match position {
-            0 => "Bonjour, "
-            1 => " !"
-            2 => "Votre panier est vide"
-            3 => " article"
-            4 => " articles"
-            5 => "Panier"
-            _ => ""
-        }
+        .En => EN_TEXTS[position].clone()
+        .Fr => FR_TEXTS[position].clone()
     }
 }
+
+priv const EN_TEXTS: [str; 6] = [
+    "Hello, "
+    "!"
+    "Your cart is empty"
+    " item"
+    " items"
+    "Cart"
+]
+
+priv const FR_TEXTS: [str; 6] = [
+    "Bonjour, "
+    " !"
+    "Votre panier est vide"
+    " article"
+    " articles"
+    "Panier"
+]

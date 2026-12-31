@@ -12,9 +12,9 @@ pub enum Separator { Comma, Dot, Space, NarrowSpace, Apostrophe }
 @derive(Copy, Eq)
 pub enum Grouping { Thousands, ThousandsFromFiveDigits, Indian }
 
-pub fn LocaleRules.add_integer(rules: LocaleRules, mut text: str, number: i64) {
+pub fn LocaleRules.integer(rules: LocaleRules, number: i64) -> str {
     let NumberFormat { separator, grouping } = rules.numbers
-    if number < 0 { text.push("-") }
+    let text = if number < 0 { "-" } else { "" }
     let digits = std.text.show(number.unsigned_abs())
     let digits_left = digits.len()
     for digit in digits.chars() {
@@ -23,6 +23,7 @@ pub fn LocaleRules.add_integer(rules: LocaleRules, mut text: str, number: i64) {
         text.push_char(digit)
         digits_left -= 1
     }
+    text
 }
 
 priv fn Grouping.separates(grouping: Grouping, digits_left: u64, digit_count: u64) -> bool {

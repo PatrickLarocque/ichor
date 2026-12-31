@@ -49,10 +49,11 @@ fn Reader.read_key(mut reader: Reader, ty: ValueType) -> Key fails { GeneratorEr
         .Own(_) => .Variant(type_name(key)?)
         .Integer => {
             let number: Option<i64> = try { std.text.parse_i64(key)? }
-            if number is .Some(number) { return .Number(number) }
-            let category = ichor.Category.from_name(key) ?? fail .InvalidNumberKey { key }
-            if !reader.rules.has_category(category) { fail .InvalidNumberKey { key } }
-            .Plural(category)
+            match (number, ichor.Category.from_name(key)) {
+                (.Some(number), _) => .Number(number)
+                (.None, .Some(category)) if reader.rules.has_category(category) => .Plural(category)
+                _ => fail .InvalidNumberKey { key }
+            }
         }
     }
 }

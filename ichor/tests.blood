@@ -77,8 +77,7 @@ test "a written number keeps its digits" {
     verify.property(seed: 4, trials: 1000) { mut tape =>
         tape.bias_edges = true
         let number = tape.draw<i64>()
-        let written = ""
-        rules[tape.pick(rules.len())].add_integer(mut written, number)
+        let written = rules[tape.pick(rules.len())].integer(number)
         written.replace(",", "").replace(".", "") == "$number"
     }
 }

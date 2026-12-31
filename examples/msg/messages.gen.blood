@@ -28,7 +28,7 @@ pub fn Locale.rules(locale: Locale) -> ichor.LocaleRules {
 @inline
 pub fn Locale.texts(locale: Locale) -> ichor.Texts<Locale> {
     let texts = [text_at(locale, position) for position in 0..13]
-    ichor.Texts { locale, shape: 15193753726845756866u64, texts }
+    ichor.Texts { locale, shape: 8168651709523136763u64, texts }
 }
 
 pub service Internationalization {
@@ -57,47 +57,17 @@ pub fn Cart.t(message: Cart) -> str needs { Internationalization } {
         .Items { count } => match Internationalization.locale() {
             .En => match (count, Internationalization.locale().rules().category(count)) {
                 (0, _) => Internationalization.text(0)
-                (_, .One) => {
-                    let _text = std.text.with_capacity(32)
-                    Internationalization.locale().rules().add_integer(mut _text, count)
-                    _text.push(Internationalization.text(1))
-                    _text
-                }
-                _ => {
-                    let _text = std.text.with_capacity(32)
-                    Internationalization.locale().rules().add_integer(mut _text, count)
-                    _text.push(Internationalization.text(2))
-                    _text
-                }
+                (_, .One) => "${Internationalization.locale().rules().integer(count)}${Internationalization.text(1)}"
+                _ => "${Internationalization.locale().rules().integer(count)}${Internationalization.text(2)}"
             }
             .Fr => match (count, Internationalization.locale().rules().category(count)) {
                 (0, _) => Internationalization.text(0)
-                (_, .One) => {
-                    let _text = std.text.with_capacity(32)
-                    Internationalization.locale().rules().add_integer(mut _text, count)
-                    _text.push(Internationalization.text(1))
-                    _text
-                }
-                (_, .Many) => {
-                    let _text = std.text.with_capacity(32)
-                    Internationalization.locale().rules().add_integer(mut _text, count)
-                    _text.push(Internationalization.text(2))
-                    _text
-                }
-                _ => {
-                    let _text = std.text.with_capacity(32)
-                    Internationalization.locale().rules().add_integer(mut _text, count)
-                    _text.push(Internationalization.text(3))
-                    _text
-                }
+                (_, .One) => "${Internationalization.locale().rules().integer(count)}${Internationalization.text(1)}"
+                (_, .Many) => "${Internationalization.locale().rules().integer(count)}${Internationalization.text(2)}"
+                _ => "${Internationalization.locale().rules().integer(count)}${Internationalization.text(3)}"
             }
         }
-        .Pay { total } => {
-            let _text = std.text.with_capacity(32)
-            _text.push(Internationalization.text(4))
-            _text.push(total.localize())
-            _text
-        }
+        .Pay { total } => "${Internationalization.text(4)}${total.localize()}"
         .Title => Internationalization.text(5)
     }
 }
@@ -117,50 +87,46 @@ pub fn Order.t(message: Order) -> str needs { Internationalization } {
             .Packing => Internationalization.text(8)
         }
         .Terms => Internationalization.text(9)
-        .Thanks { name } => {
-            let _text = std.text.with_capacity(32)
-            _text.push(Internationalization.text(10))
-            _text.push(name)
-            _text.push(Internationalization.text(11))
-            _text
-        }
+        .Thanks { name } => "${Internationalization.text(10)}${name}${Internationalization.text(11)}"
         .Title => Internationalization.text(12)
     }
 }
 
 priv fn text_at(locale: Locale, position: u64) -> str {
     match locale {
-        .En => match position {
-            0 => "Your cart is empty"
-            1 => " item"
-            2 => " items"
-            3 => ""
-            4 => "Pay "
-            5 => "Cart"
-            6 => "Delivered"
-            7 => "Your order is on its way"
-            8 => "We are packing your order"
-            9 => "\"Standard\" shipping is $$5"
-            10 => "Thank you, "
-            11 => "!"
-            12 => "Your order"
-            _ => ""
-        }
-        .Fr => match position {
-            0 => "Votre panier est vide"
-            1 => " article"
-            2 => " d’articles"
-            3 => " articles"
-            4 => "Payer "
-            5 => "Panier"
-            6 => "Livrée"
-            7 => "Votre commande est en route"
-            8 => "On prépare votre commande"
-            9 => "La livraison « standard » coûte 5 $$"
-            10 => "Merci, "
-            11 => " !"
-            12 => "Votre commande"
-            _ => ""
-        }
+        .En => EN_TEXTS[position].clone()
+        .Fr => FR_TEXTS[position].clone()
     }
 }
+
+priv const EN_TEXTS: [str; 13] = [
+    "Your cart is empty"
+    " item"
+    " items"
+    ""
+    "Pay "
+    "Cart"
+    "Delivered"
+    "Your order is on its way"
+    "We are packing your order"
+    "\"Standard\" shipping is $$5"
+    "Thank you, "
+    "!"
+    "Your order"
+]
+
+priv const FR_TEXTS: [str; 13] = [
+    "Votre panier est vide"
+    " article"
+    " d’articles"
+    " articles"
+    "Payer "
+    "Panier"
+    "Livrée"
+    "Votre commande est en route"
+    "On prépare votre commande"
+    "La livraison « standard » coûte 5 $$"
+    "Merci, "
+    " !"
+    "Votre commande"
+]

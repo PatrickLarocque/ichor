@@ -8,8 +8,7 @@ fn write_messages(mut locales: Vec<Locale>) -> str {
     for group in groups {
         let variants: Vec<str> = []
         let arms: Vec<str> = []
-        for name in names {
-            if name.group != group { continue }
+        for name in names.filter({ name => name.group == group }) {
             let message = locales[0].messages.get_cloned(name) ?? continue
             variants.push("${name.variant}${message.write_types()}")
             arms.push(".${name.variant}${message.write_values()} => ${write_message(name, mut locales)}")
@@ -30,27 +29,25 @@ fn write_enum(name: str, variants: Vec<str>, arms: Vec<str>) -> str {
 }
 
 fn Message.write_types(message: Message) -> str {
-    let fields = ["$value: ${message.type_of(value).code()}" for value in message.values.keys_cloned()]
-    if fields.is_empty() { "" } else { " { ${list(fields)} }" }
+    fields(["$value: ${message.type_of(value).code()}" for value in message.values.keys_cloned()])
 }
 
-fn Message.write_values(message: Message) -> str {
-    let values = message.values.keys_cloned()
-    if values.is_empty() { "" } else { " { ${list(values)} }" }
-}
+fn Message.write_values(message: Message) -> str { fields(message.values.keys_cloned()) }
+
+fn fields(items: Vec<str>) -> str { if items.is_empty() { "" } else { " { ${list(items)} }" } }
 
 fn write_message(name: Name, mut locales: Vec<Locale>) -> str {
     let arms: Vec<str> = []
-    let codes: std.Set<str> = std.Set.new()
+    let codes: Vec<str> = []
     for locale in mut locales {
         let message = locale.messages.get_cloned(name) ?? continue
         let code = message.write(mut locale.texts)
         arms.push(".${locale.name()} => $code")
-        let _ = codes.insert(code)
+        codes.push(code)
     }
     align_texts(mut locales)
-    if codes.len() == 1 { return codes.items_view()[0].clone() }
-    "match Internationalization.locale() ${block(arms)}"
+    codes.dedup()
+    if codes.len() == 1 { codes[0].clone() } else { "match Internationalization.locale() ${block(arms)}" }
 }
 
 fn align_texts(mut locales: Vec<Locale>) {
@@ -93,22 +90,21 @@ fn Key.write(key: Key) -> str {
 }
 
 fn Message.write_form(message: Message, form: Form, mut texts: Vec<str>) -> str {
-    let writes: Vec<str> = []
+    let codes = ""
     for piece in form.pieces {
-        writes.push(match piece {
+        let code = match piece {
             .Text(text) => {
-                let code = "Internationalization.text(${texts.len()})"
                 texts.push(text.clone())
-                if form.pieces.len() == 1 { return code }
-                "_text.push($code)"
+                "Internationalization.text(${texts.len() - 1})"
             }
             .Value(name) => match message.type_of(name) {
-                .Text => "_text.push($name)"
-                .Integer => "Internationalization.locale().rules().add_integer(mut _text, $name)"
-                .Own(_) => "_text.push($name.localize())"
+                .Text => name.clone()
+                .Integer => "Internationalization.locale().rules().integer($name)"
+                .Own(_) => "$name.localize()"
             }
-        })
+        }
+        if form.pieces.len() == 1 && piece is .Text(_) { return code }
+        codes.push("$${$code}")
     }
-    if writes.is_empty() { return quoted("") }
-    block(["let _text = std.text.with_capacity(32)", lines(writes), "_text"])
+    "\"$codes\""
 }

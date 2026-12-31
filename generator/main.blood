@@ -9,16 +9,11 @@ pub fn main() -> u8 {
             std.sys.Stdio.eprintln("name the folder that has the .msg or .json files")
             return 1
         }
-        let folder = args[0]
-        if !args.contains("--watch") {
-            let error = update(folder) ?? return 0
-            std.sys.Stdio.eprintln(error)
-            return 1
-        }
         let last_error: Option<str> = .None
         while true {
-            let error = update(folder)
+            let error = update(args[0])
             if error is .Some(text) && error != last_error { std.sys.Stdio.eprintln(text) }
+            if !args.contains("--watch") { return if error.is_some() { 1 } else { 0 } }
             last_error = error
             std.time.sleep(std.time.millis(200))
         }
@@ -39,30 +34,25 @@ fn write_folder(
 ) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, GeneratorError } {
     let sources: Vec<Source> = []
     let namespace_name: Option<str> = .None
-    let old_code = ""
     let files = [entry.name.clone() for entry in std.sys.Fs.list(folder)? if !entry.hidden]
     files.sort()
     for file in files {
-        let is_message_file = file.ends_with(".msg") || file.ends_with(".json")
-        if !is_message_file && !file.ends_with(".blood") { continue }
-        let text = std.sys.Fs.read_text(std.path.join(folder, file))?
-        if is_message_file {
-            sources.push(Source.new(file, text))
-        } else if file == GENERATED_FILE {
-            old_code = text
-        } else if namespace_name.is_none() {
-            namespace_name = find_namespace(text)
+        let path = std.path.join(folder, file)
+        match std.path.extension(file) ?? "" {
+            "msg" | "json" => sources.push(Source.new(file, std.sys.Fs.read_text(path)?))
+            "blood" if file != GENERATED_FILE && namespace_name.is_none() => namespace_name = find_namespace(std.sys.Fs.read_text(path)?)
+            _ => continue
         }
     }
     let name = namespace_name ?? fail .MissingNamespace
+    let path = std.path.join(folder, GENERATED_FILE)
+    let old_code = if files.contains(GENERATED_FILE) { std.sys.Fs.read_text(path)? } else { "namespace $name\n" }
     let result = try generate(name, sources)
     let new_code = match result {
         .Ok(code) => code.clone()
-        .Err(error) if old_code.is_empty() => with_error("namespace $name\n", error)
         .Err(error) => with_error(old_code, error)
     }
     if new_code != old_code {
-        let path = std.path.join(folder, GENERATED_FILE)
         std.sys.write_text(path, new_code)?
         std.sys.Stdio.eprintln("wrote $path")
     }
@@ -70,8 +60,6 @@ fn write_folder(
 }
 
 fn find_namespace(code: str) -> Option<str> {
-    for line in code.lines() {
-        if try { line.strip_prefix("namespace ")? } is .Ok(name) { return .Some(name.trim()) }
-    }
-    .None
+    let line = code.lines().find({ line => line.starts_with("namespace ") }) ?? return .None
+    .Some(line.replace("namespace ", "").trim())
 }

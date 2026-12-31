@@ -25,8 +25,8 @@ fn read_locales(sources: Vec<Source>) -> Vec<Locale> fails { GeneratorError } {
     tags.dedup()
     let locales = [read_locale(tag, sources)? for tag in tags]
     for locale in locales {
-        locale.check_same_messages(locales[0])?
-        locales[0].check_same_messages(locale)?
+        locale.check_has_messages_of(locales[0])?
+        locales[0].check_has_messages_of(locale)?
     }
     locales
 }
@@ -53,15 +53,14 @@ fn Locale.read(mut locale: Locale, source: Source) fails { GeneratorError } {
     }
 }
 
-fn Locale.check_same_messages(locale: Locale, other: Locale) fails { GeneratorError } {
-    for (name, message) in locale.messages.entries_cloned() {
-        let key = "${name.group}.${name.variant}"
-        let same = other.messages.get_cloned(name) ?? fail .MissingMessage { key, tag: other.tag.clone() }
-        let (values, other_values) = (message.write_types(), same.write_types())
-        if values != other_values {
-            fail .DifferentValues { key, tag: locale.tag.clone(), values, other_tag: other.tag.clone(), other_values }
-        }
-    }
+fn Locale.check_has_messages_of(locale: Locale, other: Locale) fails { GeneratorError } {
+    let variants = locale.variants()
+    let message = other.variants().find({ variant => !variants.contains(variant) }) ?? return
+    fail .MissingMessage { message, tag: locale.tag.clone(), other_tag: other.tag.clone() }
+}
+
+fn Locale.variants(locale: Locale) -> Vec<str> {
+    ["${name.group}.${name.variant}${message.write_types()}" for (name, message) in locale.messages.entries_cloned()]
 }
 
 fn is_name(text: str) -> bool {

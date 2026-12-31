@@ -7,7 +7,8 @@ message, value or locale is then a compile error. It works on a server, and in a
 
 Write one file per locale, in `.msg` or JSON. Ichor picks the format from the file extension. You can mix the two.
 
-`fr.msg`:
+A `.msg` file follows the W3C [message resources](https://github.com/w3c/message-resources) proposal. Its messages use
+[Unicode MessageFormat 2](https://unicode.org/reports/tr35/tr35-messageFormat.html) (MF2). This is `fr.msg`:
 
 ```ini
 [cart]
@@ -19,10 +20,11 @@ items = .input {$count :integer} .match $count
     *   {{{$count} articles}}
 ```
 
-`en.json`:
+A JSON file uses the MF2 syntax for values, and an object with `match` in place of `.match`. This is `en.json`:
 
 ```json
 {
+  "$schema": "https://raw.githubusercontent.com/PatrickLarocque/ichor/main/ichor.schema.json",
   "cart": {
     "title": "Cart",
     "greeting": "Hello, {$name}!",
@@ -36,6 +38,9 @@ items = .input {$count :integer} .match $count
 }
 ```
 
+The `$schema` line is optional. With it, your editor completes the file and marks mistakes as you type. Ichor checks every
+file with or without it, and a mistake stops the Blood compile.
+
 | Value | Type in Blood |
 | --- | --- |
 | `{$name}` | `str` |
@@ -43,10 +48,6 @@ items = .input {$count :integer} .match $count
 | `{$price :shop.Price}` | Your own type, with a `localize` function |
 
 You can also match on your own enum, with its variants as the keys.
-
-Messages follow [Unicode MessageFormat 2](https://unicode.org/reports/tr35/tr35-messageFormat.html). `.msg` files follow the
-W3C [message resources](https://github.com/w3c/message-resources) proposal, which can still change. Your editor can use
-[`ichor.schema.json`](ichor.schema.json) to complete and check JSON files.
 
 ## Setup
 
@@ -93,5 +94,3 @@ provide { Internationalization.WithTexts(locales.texts()) } { cart_page(count) }
 ## Tests
 
 Run `blood test`. [`examples`](examples) has a program for each format.
-
-The `t` function comes from [Parla](https://github.com/parlajs/parla-blood).

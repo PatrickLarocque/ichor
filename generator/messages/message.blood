@@ -11,9 +11,9 @@ enum Piece { Words(str), Value(str) }
 
 struct Form { keys: Vec<Key>, pieces: Vec<Piece> }
 
-struct Message { values: Map<str, Type>, selectors: Vec<str>, forms: Vec<Form> }
+struct Message { values: Map<str, Option<Type>>, selectors: Vec<str>, forms: Vec<Form> }
 
-fn Message.type_of(message: Message, name: str) -> Type { message.values.lookup(name) ?? .Text }
+fn Message.type_of(message: Message, name: str) -> Type { (message.values.lookup(name) ?? .None) ?? .Text }
 
 fn Type.named(function: str) -> Type fails { Mistake } {
     match function {

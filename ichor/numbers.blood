@@ -1,12 +1,15 @@
 namespace ichor
 
-pub fn add_integer(
-    mut text: str,
-    number: i64,
-    separator: str,
-    family: Family,
-    separates_four_digits: bool,
-) {
+pub struct Language {
+    pub family: Family
+    pub separator: str
+    pub separates_four_digits: bool
+}
+
+pub fn Language.category(language: Language, number: i64) -> Category { category(number, language.family) }
+
+pub fn Language.add_integer(language: Language, mut text: str, number: i64) {
+    let Language { family, separator, separates_four_digits } = language
     if number < 0 { text.push("-") }
     let digits = number.unsigned_abs()
     if digits < 1_000 || digits < 10_000 && !separates_four_digits {

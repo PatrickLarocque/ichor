@@ -1,8 +1,6 @@
 namespace generator
 
-struct Language { family: ichor.Family, separator: str, separates_four_digits: bool }
-
-fn language_of(tag: str) -> Option<Language> {
+fn language_of(tag: str) -> Option<ichor.Language> {
     let (family, separator): (ichor.Family, str) = match tag {
         "ja" | "zh" | "ko" | "th" => (.Japanese, ",")
         "id" | "vi" => (.Japanese, ".")
@@ -35,12 +33,12 @@ fn language_of(tag: str) -> Option<Language> {
         }
     }
     let joins_four_digits: Vec<str> = ["bg", "es", "et", "hu", "it", "lv", "pl", "pt-PT", "sl"]
-    .Some(Language { family, separator, separates_four_digits: !joins_four_digits.contains(tag) })
+    .Some(ichor.Language { family, separator, separates_four_digits: !joins_four_digits.contains(tag) })
 }
 
-fn Language.uses(language: Language, category: ichor.Category) -> bool {
+fn uses(language: ichor.Language, category: ichor.Category) -> bool {
     for number in 0i64..200 {
-        if ichor.category(number, language.family) == category { return true }
+        if language.category(number) == category { return true }
     }
-    ichor.category(1_000_000, language.family) == category
+    language.category(1_000_000) == category
 }

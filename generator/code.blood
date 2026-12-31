@@ -5,14 +5,9 @@ fn generate(namespace_name: str, sources: Vec<Source>) -> str fails { Mistake } 
     let messages = write_messages(mut locales)
     let names = [locale.name() for locale in locales]
     let pairs = ["(${quoted(locale.tag)}, .${locale.name()})" for locale in locales]
-    let shape = std.hash.fnv1a(messages)
     let tag = each_locale(locales, { locale => quoted(locale.tag) })
-    let texts = each_locale(locales, { locale => locale.write_texts(shape) })
-    let integer = each_locale(locales, { locale => locale.language.write_integer() })
-    let category = each_locale(locales, { locale => locale.language.write_category() })
-    let text = each_locale(locales, { locale => "${locale.list_name()}(position)" })
-    let with_locale = block(["fn locale() -> Locale { locale }", "fn text(position: u64) -> str $text"])
-    let lists = [locale.write_list() for locale in locales]
+    let language = each_locale(locales, Locale.write_language)
+    let text = each_locale(locales, Locale.write_texts)
     """
     // Written by Ichor from the message files here. Change those instead.
     namespace $namespace_name
@@ -27,18 +22,22 @@ fn generate(namespace_name: str, sources: Vec<Source>) -> str fails { Mistake } 
     pub fn Locale.tag(locale: Locale) -> str $tag
 
     @inline
-    pub fn Locale.texts(locale: Locale) -> ichor.Texts<Locale> $texts
+    pub fn Locale.texts(locale: Locale) -> ichor.Texts<Locale> {
+        let texts = [text_at(locale, position) for position in 0..${locales[0].texts.len()}]
+        ichor.Texts { locale, shape: ${std.hash.fnv1a(messages)}u64, texts }
+    }
 
-    pub fn Locale.add_integer(locale: Locale, mut text: str, number: i64) $integer
-
-    pub fn Locale.category(locale: Locale, number: i64) -> ichor.Category $category
+    pub fn Locale.language(locale: Locale) -> ichor.Language $language
 
     pub service Internationalization {
         fn locale() -> Locale
         fn text(position: u64) -> str
     }
 
-    pub layer Internationalization.WithLocale(locale: Locale): Internationalization $with_locale
+    pub layer Internationalization.WithLocale(locale: Locale): Internationalization {
+        fn locale() -> Locale { locale }
+        fn text(position: u64) -> str { text_at(locale, position) }
+    }
 
     pub layer Internationalization.WithTexts(texts: view ichor.Texts<Locale>): Internationalization {
         fn locale() -> Locale { texts.locale }
@@ -47,7 +46,7 @@ fn generate(namespace_name: str, sources: Vec<Source>) -> str fails { Mistake } 
 
     $messages
 
-    ${std.text.join(lists, "\n\n")}
+    priv fn text_at(locale: Locale, position: u64) -> str $text
 
     """
 }
@@ -72,25 +71,14 @@ fn each_locale(locales: Vec<Locale>, write: Locale -> str) -> str {
 
 fn Locale.name(locale: Locale) -> str { pascal_case(locale.tag) }
 
-fn Locale.list_name(locale: Locale) -> str { "text_${std.text.ascii_lower_str(locale.name())}" }
-
-fn Locale.write_list(locale: Locale) -> str {
+fn Locale.write_texts(locale: Locale) -> str {
     let arms: Vec<str> = ["$at => ${quoted(locale.texts[at])}" for at in 0..locale.texts.len()]
     arms.push(r#"_ => """#)
-    "priv fn ${locale.list_name()}(position: u64) -> str ${block(["match position ${block(arms)}"])}"
+    "match position ${block(arms)}"
 }
 
-fn Locale.write_texts(locale: Locale, shape: u64) -> str {
-    let texts = "[${locale.list_name()}(position) for position in 0..${locale.texts.len()}]"
-    "ichor.Texts { locale, shape: ${shape}u64, texts: $texts }"
-}
-
-fn Language.write_category(language: Language) -> str {
-    "ichor.category(number, .${pascal_case(language.family.name())})"
-}
-
-fn Language.write_integer(language: Language) -> str {
-    let Language { family, separator, separates_four_digits } = language
+fn Locale.write_language(locale: Locale) -> str {
+    let ichor.Language { family, separator, separates_four_digits } = locale.language
     let name = pascal_case(family.name())
-    "ichor.add_integer(mut text, number, ${quoted(separator)}, .$name, $separates_four_digits)"
+    "ichor.Language { family: .$name, separator: ${quoted(separator)}, separates_four_digits: $separates_four_digits }"
 }

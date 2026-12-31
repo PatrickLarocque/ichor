@@ -17,23 +17,14 @@ pub fn Locale.tag(locale: Locale) -> str {
 
 @inline
 pub fn Locale.texts(locale: Locale) -> ichor.Texts<Locale> {
-    match locale {
-        .En => ichor.Texts { locale, shape: 16351236195766154735u64, texts: [text_en(position) for position in 0..6] }
-        .Fr => ichor.Texts { locale, shape: 16351236195766154735u64, texts: [text_fr(position) for position in 0..6] }
-    }
+    let texts = [text_at(locale, position) for position in 0..6]
+    ichor.Texts { locale, shape: 17049366833643487672u64, texts }
 }
 
-pub fn Locale.add_integer(locale: Locale, mut text: str, number: i64) {
+pub fn Locale.language(locale: Locale) -> ichor.Language {
     match locale {
-        .En => ichor.add_integer(mut text, number, ",", .English, true)
-        .Fr => ichor.add_integer(mut text, number, " ", .French, true)
-    }
-}
-
-pub fn Locale.category(locale: Locale, number: i64) -> ichor.Category {
-    match locale {
-        .En => ichor.category(number, .English)
-        .Fr => ichor.category(number, .French)
+        .En => ichor.Language { family: .English, separator: ",", separates_four_digits: true }
+        .Fr => ichor.Language { family: .French, separator: " ", separates_four_digits: true }
     }
 }
 
@@ -44,12 +35,7 @@ pub service Internationalization {
 
 pub layer Internationalization.WithLocale(locale: Locale): Internationalization {
     fn locale() -> Locale { locale }
-    fn text(position: u64) -> str {
-        match locale {
-            .En => text_en(position)
-            .Fr => text_fr(position)
-        }
-    }
+    fn text(position: u64) -> str { text_at(locale, position) }
 }
 
 pub layer Internationalization.WithTexts(texts: view ichor.Texts<Locale>): Internationalization {
@@ -72,17 +58,17 @@ pub fn Cart.t(message: Cart) -> str needs { Internationalization } {
             text.push(Internationalization.text(1))
             text
         }
-        .Items { count } => match (count, Internationalization.locale().category(count)) {
+        .Items { count } => match (count, Internationalization.locale().language().category(count)) {
             (0, _) => Internationalization.text(2)
             (_, .One) => {
                 let text = std.text.with_capacity(32)
-                Internationalization.locale().add_integer(mut text, count)
+                Internationalization.locale().language().add_integer(mut text, count)
                 text.push(Internationalization.text(3))
                 text
             }
             _ => {
                 let text = std.text.with_capacity(32)
-                Internationalization.locale().add_integer(mut text, count)
+                Internationalization.locale().language().add_integer(mut text, count)
                 text.push(Internationalization.text(4))
                 text
             }
@@ -91,26 +77,25 @@ pub fn Cart.t(message: Cart) -> str needs { Internationalization } {
     }
 }
 
-priv fn text_en(position: u64) -> str {
-    match position {
-        0 => "Hello, "
-        1 => "!"
-        2 => "Your cart is empty"
-        3 => " item"
-        4 => " items"
-        5 => "Cart"
-        _ => ""
-    }
-}
-
-priv fn text_fr(position: u64) -> str {
-    match position {
-        0 => "Bonjour, "
-        1 => " !"
-        2 => "Votre panier est vide"
-        3 => " article"
-        4 => " articles"
-        5 => "Panier"
-        _ => ""
+priv fn text_at(locale: Locale, position: u64) -> str {
+    match locale {
+        .En => match position {
+            0 => "Hello, "
+            1 => "!"
+            2 => "Your cart is empty"
+            3 => " item"
+            4 => " items"
+            5 => "Cart"
+            _ => ""
+        }
+        .Fr => match position {
+            0 => "Bonjour, "
+            1 => " !"
+            2 => "Votre panier est vide"
+            3 => " article"
+            4 => " articles"
+            5 => "Panier"
+            _ => ""
+        }
     }
 }

@@ -17,23 +17,14 @@ pub fn Locale.tag(locale: Locale) -> str {
 
 @inline
 pub fn Locale.texts(locale: Locale) -> ichor.Texts<Locale> {
-    match locale {
-        .En => ichor.Texts { locale, shape: 1566479334641379043u64, texts: [text_en(position) for position in 0..13] }
-        .Fr => ichor.Texts { locale, shape: 1566479334641379043u64, texts: [text_fr(position) for position in 0..13] }
-    }
+    let texts = [text_at(locale, position) for position in 0..13]
+    ichor.Texts { locale, shape: 7167055199481190092u64, texts }
 }
 
-pub fn Locale.add_integer(locale: Locale, mut text: str, number: i64) {
+pub fn Locale.language(locale: Locale) -> ichor.Language {
     match locale {
-        .En => ichor.add_integer(mut text, number, ",", .English, true)
-        .Fr => ichor.add_integer(mut text, number, " ", .French, true)
-    }
-}
-
-pub fn Locale.category(locale: Locale, number: i64) -> ichor.Category {
-    match locale {
-        .En => ichor.category(number, .English)
-        .Fr => ichor.category(number, .French)
+        .En => ichor.Language { family: .English, separator: ",", separates_four_digits: true }
+        .Fr => ichor.Language { family: .French, separator: " ", separates_four_digits: true }
     }
 }
 
@@ -44,12 +35,7 @@ pub service Internationalization {
 
 pub layer Internationalization.WithLocale(locale: Locale): Internationalization {
     fn locale() -> Locale { locale }
-    fn text(position: u64) -> str {
-        match locale {
-            .En => text_en(position)
-            .Fr => text_fr(position)
-        }
-    }
+    fn text(position: u64) -> str { text_at(locale, position) }
 }
 
 pub layer Internationalization.WithTexts(texts: view ichor.Texts<Locale>): Internationalization {
@@ -66,38 +52,38 @@ pub enum Cart {
 pub fn Cart.t(message: Cart) -> str needs { Internationalization } {
     match message {
         .Items { count } => match Internationalization.locale() {
-            .En => match (count, Internationalization.locale().category(count)) {
+            .En => match (count, Internationalization.locale().language().category(count)) {
                 (0, _) => Internationalization.text(0)
                 (_, .One) => {
                     let text = std.text.with_capacity(32)
-                    Internationalization.locale().add_integer(mut text, count)
+                    Internationalization.locale().language().add_integer(mut text, count)
                     text.push(Internationalization.text(1))
                     text
                 }
                 _ => {
                     let text = std.text.with_capacity(32)
-                    Internationalization.locale().add_integer(mut text, count)
+                    Internationalization.locale().language().add_integer(mut text, count)
                     text.push(Internationalization.text(2))
                     text
                 }
             }
-            .Fr => match (count, Internationalization.locale().category(count)) {
+            .Fr => match (count, Internationalization.locale().language().category(count)) {
                 (0, _) => Internationalization.text(0)
                 (_, .One) => {
                     let text = std.text.with_capacity(32)
-                    Internationalization.locale().add_integer(mut text, count)
+                    Internationalization.locale().language().add_integer(mut text, count)
                     text.push(Internationalization.text(1))
                     text
                 }
                 (_, .Many) => {
                     let text = std.text.with_capacity(32)
-                    Internationalization.locale().add_integer(mut text, count)
+                    Internationalization.locale().language().add_integer(mut text, count)
                     text.push(Internationalization.text(2))
                     text
                 }
                 _ => {
                     let text = std.text.with_capacity(32)
-                    Internationalization.locale().add_integer(mut text, count)
+                    Internationalization.locale().language().add_integer(mut text, count)
                     text.push(Internationalization.text(3))
                     text
                 }
@@ -139,40 +125,39 @@ pub fn Order.t(message: Order) -> str needs { Internationalization } {
     }
 }
 
-priv fn text_en(position: u64) -> str {
-    match position {
-        0 => "Your cart is empty"
-        1 => " item"
-        2 => " items"
-        3 => ""
-        4 => "Pay "
-        5 => "Cart"
-        6 => "Delivered"
-        7 => "Your order is on its way"
-        8 => "We are packing your order"
-        9 => "\"Standard\" shipping is $$5"
-        10 => "Thank you, "
-        11 => "!"
-        12 => "Your order"
-        _ => ""
-    }
-}
-
-priv fn text_fr(position: u64) -> str {
-    match position {
-        0 => "Votre panier est vide"
-        1 => " article"
-        2 => " d’articles"
-        3 => " articles"
-        4 => "Payer "
-        5 => "Panier"
-        6 => "Livrée"
-        7 => "Votre commande est en route"
-        8 => "On prépare votre commande"
-        9 => "La livraison « standard » coûte 5 $$"
-        10 => "Merci, "
-        11 => " !"
-        12 => "Votre commande"
-        _ => ""
+priv fn text_at(locale: Locale, position: u64) -> str {
+    match locale {
+        .En => match position {
+            0 => "Your cart is empty"
+            1 => " item"
+            2 => " items"
+            3 => ""
+            4 => "Pay "
+            5 => "Cart"
+            6 => "Delivered"
+            7 => "Your order is on its way"
+            8 => "We are packing your order"
+            9 => "\"Standard\" shipping is $$5"
+            10 => "Thank you, "
+            11 => "!"
+            12 => "Your order"
+            _ => ""
+        }
+        .Fr => match position {
+            0 => "Votre panier est vide"
+            1 => " article"
+            2 => " d’articles"
+            3 => " articles"
+            4 => "Payer "
+            5 => "Panier"
+            6 => "Livrée"
+            7 => "Votre commande est en route"
+            8 => "On prépare votre commande"
+            9 => "La livraison « standard » coûte 5 $$"
+            10 => "Merci, "
+            11 => " !"
+            12 => "Votre commande"
+            _ => ""
+        }
     }
 }

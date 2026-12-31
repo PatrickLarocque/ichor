@@ -5,7 +5,7 @@ struct Source { file: str, group: str, tag: str, text: str }
 @derive(Eq, Ord)
 struct Name { group: str, variant: str }
 
-struct Locale { tag: str, language: Language, messages: std.BTreeMap<Name, Message>, texts: Vec<str> }
+struct Locale { tag: str, language: ichor.Language, messages: std.BTreeMap<Name, Message>, texts: Vec<str> }
 
 fn Source.new(file: str, move text: str) -> Source {
     let parts = file.split(".")
@@ -37,7 +37,7 @@ fn read_locale(tag: str, sources: Vec<Source>) -> Locale fails { Mistake } {
 
 fn Source.read(
     source: Source,
-    language: Language,
+    language: ichor.Language,
     mut messages: std.BTreeMap<Name, Message>,
 ) fails { Mistake } {
     let texts = if source.file.ends_with(".json") { read_json(source.text)? } else { read_msg(source.text)? }
@@ -54,8 +54,9 @@ fn Locale.check_against(locale: Locale, other: Locale) fails { Mistake } {
     for (name, message) in locale.messages.entries_cloned() {
         let key = "${name.group}.${name.variant}"
         let same = other.messages.get_cloned(name) ?? fail .MissingMessage { key, tag: lacks }
-        for (value, ty) in message.values.entries() {
-            if same.values.lookup(value) is .Some(own) && own == ty { continue }
+        for value in message.values.keys() {
+            let ty = message.type_of(value)
+            if same.values.contains(value) && same.type_of(value) == ty { continue }
             fail .DifferentValue { key, value: "$value: ${ty.code()}", has, lacks }
         }
     }

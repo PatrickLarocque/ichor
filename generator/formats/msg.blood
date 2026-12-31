@@ -7,14 +7,15 @@ fn read_msg(text: str) -> Vec<(str, str)> fails { Mistake } {
     for full_line in text.lines() {
         let line = full_line.trim()
         if line.is_empty() { continue }
+        let heading: Option<str> = try { line.strip_prefix("[")?.strip_suffix("]")? }
         let indent = full_line.len() - full_line.trim_start().len()
         let is_deeper = indent > (outer ?? indent)
         if outer.is_none() { outer = .Some(indent) }
         if is_deeper {
             let (key, start) = texts.try_pop() ?? fail .NotALine { line }
             texts.push((key, "$start\n$line"))
-        } else if line.starts_with("[") && line.ends_with("]") {
-            section = line.replace("[", "").replace("]", ".")
+        } else if heading is .Some(name) {
+            section = "$name."
         } else if !(line.starts_with("#") || line.starts_with("@") || line == "---") {
             let pair = line.split_once("=") ?? fail .NotALine { line }
             texts.push(("$section${pair.before.trim()}", pair.after.trim()))

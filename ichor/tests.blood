@@ -59,9 +59,10 @@ test "a number keeps its digits, and only its first group is short" {
         tape.bias_edges = true
         let number = tape.draw<i64>()
         let family: Family = if tape.bool() { .Hindi } else { .English }
-        let form = category(number, family)
+        let language = Language { family, separator: ",", separates_four_digits: tape.bool() }
+        let form = language.category(number)
         let written = ""
-        add_integer(mut written, number, ",", family, tape.bool())
+        language.add_integer(mut written, number)
         let groups = written.split(",")
         let last_is_full = groups.len() == 1 || groups[groups.len() - 1].len() == 3
         (form == .One || form == .Other) && written.replace(",", "") == "$number" && last_is_full

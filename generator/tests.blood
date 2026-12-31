@@ -122,6 +122,10 @@ test "only the last mistake stays in the generated file" {
     }
 }
 
+test "a value may get its type after its first use" {
+    assert generated([("en.msg", "a = {$$n} of {$$n :integer}")]).contains("A { n: i64 }")
+}
+
 test "every locale has a text at every position" {
     verify.property(seed: 7, trials: 300) { mut tape =>
         let types = any_types(mut tape)
@@ -130,9 +134,8 @@ test "every locale has a text at every position" {
             files.push(std.text.join([any_message(mut tape, "m$at", types).as_msg() for at in 0..3], ""))
         }
         let code = generated([("cart.en.msg", files[0].clone()), ("cart.fr.msg", files[1].clone())])
-        let functions = code.split("\npriv fn ")
-        let sizes = [function.lines().len() for function in functions[functions.len() - 2..]]
-        sizes[0] == sizes[1]
+        let lists = code.split("match position")
+        lists.len() == 3 && lists[1].split("=> \"").len() == lists[2].split("=> \"").len()
     }
 }
 

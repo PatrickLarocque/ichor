@@ -10,7 +10,7 @@ pub enum Family {
     Welsh, Icelandic, Filipino
 }
 
-pub fn category(number: i64, family: Family) -> Category {
+priv fn category(number: i64, family: Family) -> Category {
     let n = number.unsigned_abs()
     let last_two = n % 100
     let last_digit = if last_two > 10 && last_two < 20 { 0 } else { n % 10 }

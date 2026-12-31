@@ -1,8 +1,8 @@
 namespace generator
 
-struct Reader { text: str, at: u64, language: Language, message: Message }
+struct Reader { text: str, at: u64, language: ichor.Language, message: Message }
 
-fn read_message(text: str, language: Language) -> Message fails { Mistake } {
+fn read_message(text: str, language: ichor.Language) -> Message fails { Mistake } {
     let is_quoted = text.starts_with(".") || text.starts_with("{{")
     let reader = Reader {
         text: if is_quoted { text.clone() } else { "{{$text}}" }
@@ -15,6 +15,7 @@ fn read_message(text: str, language: Language) -> Message fails { Mistake } {
         reader.skip_space()
     }
     if reader.takes(".match") { reader.read_match()? } else { reader.read_form([])? }
+    if reader.sees("}") { fail .BadEscape }
     if !reader.is_done() { fail reader.expected("the end") }
     reader.message
 }
@@ -23,6 +24,7 @@ fn Reader.read_match(mut reader: Reader) fails { Mistake } {
     reader.skip_space()
     while reader.sees("$$") || reader.message.selectors.is_empty() {
         let name = reader.read_variable()?
+        reader.message.values.insert(name.clone(), .Some(reader.message.type_of(name)))
         reader.message.selectors.push(name)
     }
     while !reader.is_done() {
@@ -52,7 +54,7 @@ fn Reader.read_key(reader: Reader, key: str, ty: Type) -> Key fails { Mistake } 
     let number: Option<i64> = try { std.text.parse_i64(key)? }
     if number is .Some(number) { return .Number(number) }
     let category = ichor.Category.from_name(key) ?? fail .BadNumberKey { key: key.clone() }
-    if reader.language.uses(category) { .Plural(category) } else { fail .BadNumberKey { key: key.clone() } }
+    if uses(reader.language, category) { .Plural(category) } else { fail .BadNumberKey { key: key.clone() } }
 }
 
 fn Reader.read_form(mut reader: Reader, move keys: Vec<Key>) fails { Mistake } {
@@ -92,11 +94,14 @@ fn Reader.read_variable(mut reader: Reader) -> str fails { Mistake } {
     reader.expect("$$")?
     let name = reader.read_name()?
     if !is_name(name) { fail .BadName { name } }
-    let known = reader.message.values.lookup(name)
-    let ty = if reader.takes(":") { Type.named(reader.read_name()?)? } else { known.clone() ?? .Text }
-    let first = known ?? ty.clone()
-    if first != ty { fail .TwoTypes { name, first, second: ty } }
-    reader.message.values.insert(name.clone(), ty)
+    let known = reader.message.values.lookup(name) ?? .None
+    if reader.takes(":") {
+        let ty = Type.named(reader.read_name()?)?
+        let first = known.clone() ?? ty.clone()
+        if first != ty { fail .TwoTypes { name, first, second: ty } }
+        known = .Some(ty)
+    }
+    reader.message.values.insert(name.clone(), known)
     name
 }
 

@@ -9,7 +9,7 @@ fn write_messages(mut locales: Vec<Locale>) -> str {
             enums.push(Enum { name: name.group.clone(), variants: [], arms: [] })
         }
         let last = enums.len() - 1
-        let types = braced(["$value: ${ty.code()}" for (value, ty) in message.values.entries()])
+        let types = braced(["$value: ${message.type_of(value).code()}" for value in message.values.keys()])
         let values = braced(message.values.keys())
         enums[last].variants.push("${name.variant}$types")
         enums[last].arms.push(".${name.variant}$values => ${write_message(name, mut locales)}")
@@ -63,7 +63,7 @@ fn tuple(items: Vec<str>) -> str { if items.len() == 1 { items[0].clone() } else
 
 fn Message.write_subject(message: Message, name: str) -> str {
     if message.type_of(name) != .Integer { return name.clone() }
-    "($name, Internationalization.locale().category($name))"
+    "($name, Internationalization.locale().language().category($name))"
 }
 
 fn Key.write(key: Key) -> str {
@@ -89,7 +89,7 @@ fn Message.write_form(message: Message, form: Form, mut texts: Vec<str>) -> str 
             }
             .Value(name) => match message.type_of(name) {
                 .Text => "text.push($name)"
-                .Integer => "Internationalization.locale().add_integer(mut text, $name)"
+                .Integer => "Internationalization.locale().language().add_integer(mut text, $name)"
                 .Own(_) => "text.push($name.localize())"
             }
         }

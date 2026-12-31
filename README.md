@@ -94,5 +94,3 @@ provide { Internationalization.WithTexts(locales.texts()) } { cart_page(count) }
 ## Tests
 
 Run `blood test`. [`examples`](examples) has a program for each format.
-
-The `t` function comes from [Parla](https://github.com/parlajs/parla-blood).

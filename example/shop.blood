@@ -6,7 +6,7 @@ pub enum Status { Packing, OnItsWay, Delivered }
 @derive(Copy)
 pub struct Cents { n: i64 }
 
-pub fn Cents.localize(cents: Cents) -> str needs { ichor.Locale } {
+pub fn Cents.localize(cents: Cents) -> str needs { Internationalization } {
     let (whole, rest) = (cents.n / 100, "${cents.n % 100 + 100}"[1..3].clone())
-    if ichor.Locale.language() == "fr" { "$whole,$rest $$" } else { "$$$whole.$rest" }
+    match Internationalization.locale() { .Fr => "$whole,$rest $$", .En => "$$$whole.$rest" }
 }

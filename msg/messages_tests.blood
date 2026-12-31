@@ -2,32 +2,30 @@ namespace msg
 
 priv fn written(french: str, english: str) -> str {
     try {
-        write_messages("shop", [read_translation("fr", read_entries(french, "fr", "cart")?)?, read_translation("en", read_entries(english, "en", "cart")?)?])?
+        write_file("shop", [read_translation("fr", read_entries(french, "fr", "cart")?)?, read_translation("en", read_entries(english, "en", "cart")?)?])?
     } catch { Unreadable { why } => why }
 }
 
 test "a mistake in the messages says where it is" {
     assert written("title = Panier", "pay = Pay") == "`en` does not have `title`"
     assert written("title = A\nTitle = B", "title = A") == "`Title` in `fr` is there twice"
-    assert written("pay = Payer {$$total}", "pay = Pay {$$totl}") == "`pay` takes `total` in `fr` and not in `en`"
+    assert written("pay = Payer {$$total}", "pay = Pay {$$totl}") == "`pay` takes `total: str` in `fr` and not in `en`"
     assert written("pay = Payer {$$total}", "pay = Pay {$$total") == "`pay` in `en`: `}` is missing at the end"
-    assert written("n = {$$n :integer}", "n = {$$n}") == "`n` takes `n` as `i64` in `fr` and `str` in `en`"
+    assert written("n = {$$n :integer}", "n = {$$n}") == "`n` takes `n: i64` in `fr` and not in `en`"
     assert written("n = {$$n :date}", "n = {$$n}") == "`n` in `fr`: `:date` is not supported: name a type of yours, such as `:shop.Price`"
-    assert written("n = .match $$n one {{a}} * {{b}}", "n = {$$n}") == "`n` in `fr`: `.match` cannot choose by `n`, which is a `str`: give it `:integer` or an enum of yours"
     let count = ".input {$$n :integer} .match $$n"
     assert written("n = $count few {{a}} * {{b}}", "n = b") == "`n` in `fr`: this language has no `few`"
-    assert written("n = $count one {{a}}", "n = $count * {{b}}") == "`n` in `fr`: nothing is said when it is `*`"
-    let status = ".input {$$s :shop.Status} .match $$s"
-    assert written("s = $status open {{a}} closed {{b}}", "s = $status open {{a}}") == "`s` in `en`: nothing is said when it is `closed`"
+    assert written("n = $count one {{a}}", "n = b") == "`n` in `fr`: `.match n` needs a `*`, for every other number"
 }
 
-test "messages become an enum, and a function that finds them in the catalog" {
-    let count = "n = .input {$$n :integer} .match $$n one {{{$$n} \"x\"}} * {{{$$n} \\\\}}"
-    let code = written("$count\nhello = {$$who}, bonjour", "$count\nhello = Hello {$$who}")
-    assert code.contains("pub enum Cart {\n    Hello { who: str }\n    N { n: i64 }\n}")
-    assert code.contains(".Hello { who } => ichor.Locale.filled(0, [.Text(who)])")
-    assert code.contains(".N { n } => ichor.Locale.filled(1 + (if ichor.Locale.category(n) == .One { 0 } else { 1 }), [.Integer(n)])")
-    assert code.contains("[\"\\u{0e}\", \", bonjour\"]")
-    assert code.contains("[\"\\u{0e}\", \" \\\"x\\\"\"]")
-    assert code.contains("[\"\\u{0e}\", \" \\\\\"]")
+test "messages become an enum and a match" {
+    let count = "n = .input {$$n :integer} .match $$n * {{{$$n} \\\\}} 0 {{none}} one {{{$$n} \"x\"}}"
+    let status = "s = .input {$$s :shop.Status} .match $$s paid-out {{a}} * {{b}}"
+    let code = written("$count\nhello = {$$who}, bonjour\n$status", "$count\nhello = Hello {$$who}\n$status")
+    assert code.contains("pub enum Cart {\n    Hello { who: str }\n    N { n: i64 }\n    S { s: shop.Status }\n}")
+    assert code.contains("match Internationalization.locale() { .Fr => { let text = std.text.with_capacity(32); text.push(who); Internationalization.add_part(mut text, 0); text }, .En =>")
+    assert code.contains("match (n, category(n)) {\n            (0, _) => Internationalization.text(0)\n            (_, .One) => {")
+    assert code.contains("match (s) {\n            (.PaidOut) => Internationalization.text(1)\n            (_) => Internationalization.text(2)\n        }")
+    assert code.contains("1 => \" \\\"x\\\"\"")
+    assert code.contains("2 => \" \\\\\"")
 }

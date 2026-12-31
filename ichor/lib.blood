@@ -1,52 +1,52 @@
 namespace ichor
 
 @derive(std.Json)
-pub struct Numerals { pub family: Family, pub separator: str, pub separates_four_digits: bool }
+pub struct Texts<Locale> { pub locale: Locale, pub shape: u64, pub whole: Vec<str>, pub parts: Vec<str> }
 
-@derive(std.Json)
-pub struct Catalog { pub language: str, pub numerals: Numerals, pub messages: Vec<Vec<str>> }
+pub struct Locales<Locale> { pub active: Locale, pub wanted: Option<Locale>, pub loaded: Vec<Texts<Locale>> }
 
-@derive(Copy)
-pub enum Value { Text(view str), Integer(i64) }
-
-pub service Locale {
-    fn language() -> str
-    fn message(position: u64) -> str
-    fn filled(position: u64, values: [Value]) -> str
-    fn category(number: i64) -> Category
+pub fn Locales.start<Locale: Copy>(move texts: Texts<Locale>) -> Locales<Locale> {
+    Locales { active: texts.locale, wanted: .None, loaded: [texts] }
 }
 
-pub layer Locale.Of(catalog: view Catalog): Locale {
-    fn language() -> str { catalog.language.clone() }
-    fn message(position: u64) -> str { catalog.messages[position][0].clone() }
-    fn filled(position: u64, values: [Value]) -> str { fill(catalog.messages[position], values, catalog.numerals) }
-    fn category(number: i64) -> Category { plural_category(catalog.numerals.family, number) }
+pub fn Locales.activate<Locale: Copy + Eq>(mut locales: Locales<Locale>, locale: Locale) -> bool {
+    let is_loaded = locales.loaded.any({ texts => texts.locale == locale })
+    if is_loaded { locales.active = locale }
+    locales.wanted = if is_loaded { .None } else { .Some(locale) }
+    is_loaded
 }
 
-pub const FIRST_VALUE: u8 = 14
+pub fn Locales.load<Locale: Copy + Eq>(mut locales: Locales<Locale>, move texts: Texts<Locale>) {
+    if texts.shape != locales.loaded[0].shape { return }
+    if locales.wanted == .Some(texts.locale) { locales.active = texts.locale; locales.wanted = .None }
+    locales.loaded.push(texts)
+}
 
-priv fn fill(pieces: [str], values: [Value], numerals: Numerals) -> str {
-    let filled = std.text.with_capacity(48)
-    for piece in pieces {
-        let position = piece.byte(0).wrapping_sub(FIRST_VALUE).to_u64()
-        if position >= values.len() { filled.push(piece); continue }
-        match values[position] { .Text(text) => filled.push(text), .Integer(number) => push_integer(mut filled, number, numerals) }
+pub fn Locales.texts<Locale: Copy + Eq>(locales: Locales<Locale>) -> view Texts<Locale> from { locales } {
+    locales.loaded[locales.loaded.find_index({ texts => texts.locale == locales.active }) ?? 0]
+}
+
+pub fn closest<Locale: Copy>(locales: [(str, Locale)], preferences: str) -> Option<Locale> {
+    for preference in preferences.split(",") {
+        let wanted = preference.split(";")[0].trim()
+        for (tag, locale) in locales { if std.text.eq_ignore_ascii_case(tag, wanted) { return .Some(locale) } }
+        for (tag, locale) in locales { if std.text.eq_ignore_ascii_case(tag.split("-")[0], wanted.split("-")[0]) { return .Some(locale) } }
     }
-    filled
+    .None
 }
 
-pub fn push_integer(mut written: str, number: i64, numerals: Numerals) {
+pub fn add_integer(mut text: str, number: i64, separator: str, family: Family, separates_four_digits: bool) {
     let digits = number.abs().to_u64()
-    if number < 0 { written.push("-") }
-    if digits < 1000 || digits < 10_000 && !numerals.separates_four_digits { written.push_u64(digits); return }
-    push_groups(mut written, digits / 1000, if numerals.family == .Hindi { 100 } else { 1000 }, numerals.separator)
-    written.push(numerals.separator)
-    written.push_u64_pad_start(digits % 1000, 3, std.text.Char('0'))
+    if number < 0 { text.push("-") }
+    if digits < 1000 || digits < 10_000 && !separates_four_digits { text.push_u64(digits); return }
+    add_groups(mut text, digits / 1000, if family == .Hindi { 100 } else { 1000 }, separator)
+    text.push(separator)
+    text.push_u64_pad_start(digits % 1000, 3, std.text.Char('0'))
 }
 
-priv fn push_groups(mut written: str, digits: u64, size: u64, separator: str) {
-    if digits < size { written.push_u64(digits); return }
-    push_groups(mut written, digits / size, size, separator)
-    written.push(separator)
-    written.push_u64_pad_start(digits % size, if size == 100 { 2 } else { 3 }, std.text.Char('0'))
+priv fn add_groups(mut text: str, digits: u64, size: u64, separator: str) {
+    if digits < size { text.push_u64(digits); return }
+    add_groups(mut text, digits / size, size, separator)
+    text.push(separator)
+    text.push_u64_pad_start(digits % size, if size == 100 { 2 } else { 3 }, std.text.Char('0'))
 }

@@ -1,41 +1,41 @@
 // Written by Ichor from the .msg files here. Change those instead.
 namespace example
 
-pub const LANGUAGES: [str; 2] = ["en", "fr"]
+@derive(Copy, Eq, std.Json)
+pub enum Locale { En, Fr }
 
-pub const EN: ichor.Catalog = ichor.Catalog {
-    language: "en"
-    numerals: ichor.Numerals { family: .English, separator: ",", separates_four_digits: true }
-    messages: [
-        ["Your cart is empty"]
-        ["\u{0e}", " item"]
-        ["\u{0e}", " items"]
-        ["Pay ", "\u{0e}"]
-        ["Cart"]
-        ["We are packing your order"]
-        ["Your order is on its way"]
-        ["Delivered"]
-        ["Thank you, ", "\u{0e}", "!"]
-        ["Your order"]
-    ]
+pub const LOCALES: [(str, Locale); 2] = [("en", .En), ("fr", .Fr)]
+
+pub fn Locale.tag(locale: Locale) -> str { match locale { .En => "en", .Fr => "fr" } }
+
+pub fn Locale.preferred(preferences: str) -> Option<Locale> { ichor.closest(LOCALES, preferences) }
+
+@inline
+pub fn Locale.texts(locale: Locale) -> ichor.Texts<Locale> {
+    let shape = 1642433030168855190u64
+    match locale { .En => ichor.Texts { locale, shape, whole: [text_en(position) for position in 0..6], parts: [part_en(position).to_owned() for position in 0..5] }, .Fr => ichor.Texts { locale, shape, whole: [text_fr(position) for position in 0..6], parts: [part_fr(position).to_owned() for position in 0..5] } }
 }
 
-pub const FR: ichor.Catalog = ichor.Catalog {
-    language: "fr"
-    numerals: ichor.Numerals { family: .French, separator: " ", separates_four_digits: true }
-    messages: [
-        ["Votre panier est vide"]
-        ["\u{0e}", " article"]
-        ["\u{0e}", " articles"]
-        ["Payer ", "\u{0e}"]
-        ["Panier"]
-        ["On prépare votre commande"]
-        ["Votre commande est en route"]
-        ["Livrée"]
-        ["Merci, ", "\u{0e}", " !"]
-        ["Votre commande"]
-    ]
+pub service Internationalization {
+    fn locale() -> Locale
+    fn text(position: u64) -> str
+    fn add_part(mut text: str, position: u64)
 }
+
+pub layer Internationalization.In(locale: Locale): Internationalization {
+    fn locale() -> Locale { locale }
+    fn text(position: u64) -> str { match locale { .En => text_en(position), .Fr => text_fr(position) } }
+    fn add_part(mut text: str, position: u64) { match locale { .En => text.push(part_en(position)), .Fr => text.push(part_fr(position)) } }
+}
+
+pub layer Internationalization.Loaded(texts: view ichor.Texts<Locale>): Internationalization {
+    fn locale() -> Locale { texts.locale }
+    fn text(position: u64) -> str { texts.whole[position].clone() }
+    fn add_part(mut text: str, position: u64) { text.push(texts.parts[position]) }
+}
+
+priv fn add_integer(mut text: str, number: i64) needs { Internationalization } { match Internationalization.locale() { .En => ichor.add_integer(mut text, number, ",", .English, true), .Fr => ichor.add_integer(mut text, number, " ", .French, true) } }
+priv fn category(number: i64) -> ichor.Category needs { Internationalization } { match Internationalization.locale() { .En => ichor.category(number, .English), .Fr => ichor.category(number, .French) } }
 
 pub enum Cart {
     Items { count: i64 }
@@ -43,12 +43,15 @@ pub enum Cart {
     Title
 }
 
-@inline
-pub fn Cart.t(message: Cart) -> str needs { ichor.Locale } {
+pub fn Cart.t(message: Cart) -> str needs { Internationalization } {
     match message {
-        .Items { count } => ichor.Locale.filled(0 + (if count == 0 { 0 } else if ichor.Locale.category(count) == .One { 1 } else { 2 }), [.Integer(count)])
-        .Pay { total } => { let shown_total = total.localize(); ichor.Locale.filled(3, [.Text(shown_total)]) }
-        .Title => ichor.Locale.message(4)
+        .Items { count } => match (count, category(count)) {
+            (0, _) => Internationalization.text(0)
+            (_, .One) => { let text = std.text.with_capacity(32); add_integer(mut text, count); Internationalization.add_part(mut text, 0); text }
+            (_, _) => { let text = std.text.with_capacity(32); add_integer(mut text, count); Internationalization.add_part(mut text, 1); text }
+        }
+        .Pay { total } => { let text = std.text.with_capacity(32); Internationalization.add_part(mut text, 2); text.push(total.localize()); text }
+        .Title => Internationalization.text(1)
     }
 }
 
@@ -58,11 +61,60 @@ pub enum Order {
     Title
 }
 
-@inline
-pub fn Order.t(message: Order) -> str needs { ichor.Locale } {
+pub fn Order.t(message: Order) -> str needs { Internationalization } {
     match message {
-        .Status { status } => ichor.Locale.message(5 + (match status { .Packing => 0, .OnItsWay => 1, .Delivered => 2 }))
-        .Thanks { name } => ichor.Locale.filled(8, [.Text(name)])
-        .Title => ichor.Locale.message(9)
+        .Status { status } => match (status) {
+            (.Packing) => Internationalization.text(2)
+            (.OnItsWay) => Internationalization.text(3)
+            (.Delivered) => Internationalization.text(4)
+        }
+        .Thanks { name } => { let text = std.text.with_capacity(32); Internationalization.add_part(mut text, 3); text.push(name); Internationalization.add_part(mut text, 4); text }
+        .Title => Internationalization.text(5)
+    }
+}
+
+priv fn text_en(position: u64) -> str {
+    match position {
+        0 => "Your cart is empty"
+        1 => "Cart"
+        2 => "We are packing your order"
+        3 => "Your order is on its way"
+        4 => "Delivered"
+        5 => "Your order"
+        _ => ""
+    }
+}
+
+priv fn part_en(position: u64) -> view str {
+    match position {
+        0 => " item"
+        1 => " items"
+        2 => "Pay "
+        3 => "Thank you, "
+        4 => "!"
+        _ => ""
+    }
+}
+
+priv fn text_fr(position: u64) -> str {
+    match position {
+        0 => "Votre panier est vide"
+        1 => "Panier"
+        2 => "On prépare votre commande"
+        3 => "Votre commande est en route"
+        4 => "Livrée"
+        5 => "Votre commande"
+        _ => ""
+    }
+}
+
+priv fn part_fr(position: u64) -> view str {
+    match position {
+        0 => " article"
+        1 => " articles"
+        2 => "Payer "
+        3 => "Merci, "
+        4 => " !"
+        _ => ""
     }
 }

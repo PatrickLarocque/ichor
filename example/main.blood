@@ -1,6 +1,6 @@
 namespace example
 
-fn receipt(name: str, count: i64) -> str needs { ichor.Locale } {
+fn receipt(name: str, count: i64) -> str needs { Internationalization } {
     let total = Cents { n: count * 1250 }
     std.text.join([
         Cart.t(.Title)
@@ -13,10 +13,8 @@ fn receipt(name: str, count: i64) -> str needs { ichor.Locale } {
 
 pub fn main() {
     provide { std.sys.Host } {
-        let i18n = ichor.I18n.init(LANGUAGES, FR, "fr-CA")
-        provide { ichor.Locale.Of(i18n.catalog()) } { std.sys.Stdio.eprintln(receipt("Vlad", 3)) }
-        i18n.choose("en")
-        if i18n.missing() is .Some(_) { i18n.add(EN.clone()) }
-        provide { ichor.Locale.Of(i18n.catalog()) } { std.sys.Stdio.eprintln(receipt("Vlad", 3)) }
+        for locale in [Locale.Fr, Locale.En] {
+            provide { Internationalization.In(locale) } { std.sys.Stdio.eprintln(receipt("Vlad", 3)) }
+        }
     }
 }

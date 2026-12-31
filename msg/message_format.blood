@@ -2,13 +2,14 @@ namespace msg
 
 priv struct Unreadable { why: str }
 
-priv struct Entry { language: str, key: str, group: str, variant: str, text: str }
+priv struct Entry { tag: str, key: str, group: str, variant: str, text: str }
 
 priv enum Piece { Words(str), Value(str) }
 
 priv struct Form { keys: Vec<str>, pieces: Vec<Piece> }
 
-priv struct Value { name: str, function: str }
+@derive(Eq)
+priv struct Value { name: str, ty: str }
 
 priv struct Message { values: Vec<Value>, selectors: Vec<str>, forms: Vec<Form> }
 
@@ -19,7 +20,7 @@ priv fn variant_name(key: str) -> str {
     std.text.join(["${std.text.ascii_upper_str(word[0..1].clone())}${word[1..word.len()]}" for word in words if !word.is_empty()], "")
 }
 
-priv fn read_entries(text: str, language: str, default_group: str) -> Vec<Entry> fails { Unreadable } {
+priv fn read_entries(text: str, tag: str, default_group: str) -> Vec<Entry> fails { Unreadable } {
     let entries: Vec<Entry> = []
     let outer: Option<u64> = .None
     let section = ""
@@ -38,7 +39,7 @@ priv fn read_entries(text: str, language: str, default_group: str) -> Vec<Entry>
             let pair = words.split_once("=") ?? fail Unreadable { why: "`$words` is not `key = message`" }
             let key = "$section${pair.before.trim()}"
             let path = (if key.contains(".") { key.clone() } else { "$default_group.$key" }).rsplit_once(".") ?? continue
-            entries.push(Entry { language: language.clone(), key, group: variant_name(path.before), variant: variant_name(path.after), text: pair.after.trim() })
+            entries.push(Entry { tag: tag.clone(), key, group: variant_name(path.before), variant: variant_name(path.after), text: pair.after.trim() })
         }
     }
     entries
@@ -85,20 +86,20 @@ priv fn Reader.value(mut reader: Reader) -> str fails { Unreadable } {
     reader.skip_space()
     reader.expect("$$")?
     let name = reader.name()?
-    let function = if reader.takes(":") { reader.name()? } else { "" }
+    let ty = if reader.takes(":") { type_named(reader.name()?)? } else { "" }
     reader.expect("}")?
-    reader.message.add_value(name, function)?
+    reader.message.add_value(name, ty)?
     name
 }
 
-priv fn Message.add_value(mut message: Message, name: str, function: str) fails { Unreadable } {
+priv fn Message.add_value(mut message: Message, name: str, ty: str) fails { Unreadable } {
     for value in mut message.values {
         if value.name != name { continue }
-        if value.function.is_empty() { value.function = function.clone() }
-        if !function.is_empty() && value.function != function { fail Unreadable { why: "`$name` is both `:${value.function}` and `:$function`" } }
+        if value.ty.is_empty() { value.ty = ty.clone() }
+        if !ty.is_empty() && value.ty != ty { fail Unreadable { why: "`$name` is both `${value.ty}` and `$ty`" } }
         return
     }
-    message.values.push(Value { name: name.clone(), function: function.clone() })
+    message.values.push(Value { name: name.clone(), ty: ty.clone() })
 }
 
 priv fn Reader.pieces(mut reader: Reader, end: str) -> Vec<Piece> fails { Unreadable } {
@@ -146,19 +147,42 @@ priv fn Reader.match_forms(mut reader: Reader) fails { Unreadable } {
     }
 }
 
-priv fn read_message(text: str) -> Message fails { Unreadable } {
+priv fn type_named(function: str) -> str fails { Unreadable } {
+    match function {
+        "string" => "str"
+        "integer" => "i64"
+        _ => if function.contains(".") { function.clone() } else { fail Unreadable { why: "`:$function` is not supported: name a type of yours, such as `:shop.Price`" } }
+    }
+}
+
+priv fn type_of(message: Message, name: str) -> str {
+    message.values.find({ value => value.name == name }).map({ move value => value.ty }) ?? "str"
+}
+
+priv fn read_message(text: str, family: ichor.Family) -> Message fails { Unreadable } {
     let reader = Reader { text: text.clone(), at: 0, message: Message { values: [], selectors: [], forms: [] } }
-    if !(reader.sees(".") || reader.sees("{{")) {
+    if reader.sees(".") || reader.sees("{{") {
+        while reader.takes(".input") {
+            reader.skip_space()
+            reader.value()?
+            reader.skip_space()
+        }
+        if reader.takes(".match") { reader.match_forms()? } else { reader.form([])? }
+        if !reader.is_done() { fail Unreadable { why: "`${reader.rest()}` is not supported" } }
+    } else {
         let pieces = reader.pieces("")?
         reader.message.forms.push(Form { keys: [], pieces })
-        return reader.message
     }
-    while reader.takes(".input") {
-        reader.skip_space()
-        reader.value()?
-        reader.skip_space()
+    for value in mut reader.message.values { if value.ty.is_empty() { value.ty = "str" } }
+    for at in 0..reader.message.selectors.len() {
+        let name = reader.message.selectors[at].clone()
+        if type_of(reader.message, name) == "i64" && !reader.message.forms.any({ form => form.keys[at] == "*" }) { fail Unreadable { why: "`.match $name` needs a `*`, for every other number" } }
     }
-    if reader.takes(".match") { reader.match_forms()? } else { reader.form([])? }
-    if !reader.is_done() { fail Unreadable { why: "`${reader.rest()}` is not supported" } }
+    for form in reader.message.forms {
+        for at in 0..form.keys.len() {
+            let category = category_of(form.keys[at]) ?? continue
+            if type_of(reader.message, reader.message.selectors[at]) == "i64" && !has_category(family, category) { fail Unreadable { why: "this language has no `${form.keys[at]}`" } }
+        }
+    }
     reader.message
 }

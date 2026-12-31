@@ -1,7 +1,7 @@
 namespace msg
 
 priv fn wrong(text: str) -> str {
-    let _ = read_message(text) catch { Unreadable { why } => return why }
+    let _ = read_message(text, .English) catch { Unreadable { why } => return why }
     ""
 }
 
@@ -9,7 +9,7 @@ test "a message that cannot be read says why" {
     assert wrong(r"Hello {$who") == "`}` is missing at the end"
     assert wrong(r"Hello }") == "a `}` has no `{`: write `\\}`"
     assert wrong(r"Hello {who}") == "`$$` is missing before `who}`"
-    assert wrong(r"{$n :integer} {$n :date}") == "`n` is both `:integer` and `:date`"
+    assert wrong(r"{$n :integer} {$n :date}") == "`:date` is not supported: name a type of yours, such as `:shop.Price`"
     assert wrong(r".match $a $b one {{x}}") == "`one` does not have a key for each value `.match` names"
     assert wrong(r"{{x}} y") == "`y` is not supported"
     assert !wrong(r".local $a = {1} {{x}}").is_empty()

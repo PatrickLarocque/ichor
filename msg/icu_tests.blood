@@ -54,16 +54,16 @@ const ICU: [(str, str, str); 47] = [
 
 test "every language counts and writes numbers as ICU does" {
     for (tag, plurals, numbers) in ICU {
-        let known = numerals_of(tag) ?? fail std.NotFound {}
+        let known = numbers_of(tag) ?? fail std.NotFound {}
         let said = ""
         for count in COUNTS {
-            said.push(match ichor.plural_category(known.family, count) { .Zero => "z", .One => "1", .Two => "2", .Few => "f", .Many => "m", .Other => "o" })
+            said.push(match ichor.category(count, known.family) { .Zero => "z", .One => "1", .Two => "2", .Few => "f", .Many => "m", .Other => "o" })
         }
         assert "$tag $said" == "$tag $plurals"
         let written = ""
         for n in [1234i64, 12345, 1234567] {
             if !written.is_empty() { written.push("|") }
-            ichor.push_integer(mut written, n, known)
+            ichor.add_integer(mut written, n, known.separator, known.family, known.separates_four_digits)
         }
         assert "$tag $written" == "$tag $numbers"
     }

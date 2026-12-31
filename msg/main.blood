@@ -15,21 +15,21 @@ priv fn namespace_of(folder: str, files: Vec<str>) -> str needs { std.sys.Fs } f
 pub fn write_folder(folder: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, Unreadable } {
     let files = [entry.name.clone() for entry in std.sys.Fs.list(folder)? if !entry.hidden]
     files.sort()
-    let languages: Vec<str> = []
+    let tags: Vec<str> = []
     let entries: Vec<Entry> = []
     for file in files {
         if !file.ends_with(".msg") { continue }
         let parts = file.split(".")
-        let language = parts[parts.len() - 2].replace("_", "-")
+        let tag = parts[parts.len() - 2].replace("_", "-")
         let group = if parts.len() == 2 { "messages" } else { parts[0].clone() }
         let text = std.sys.Fs.read_text("$folder/$file")?
-        entries.append_cloned(read_entries(text, language, group) catch { Unreadable { why } => fail Unreadable { why: "$folder/$file: $why" } })
-        if !languages.contains(language) { languages.push(language) }
+        entries.append_cloned(read_entries(text, tag, group) catch { Unreadable { why } => fail Unreadable { why: "$folder/$file: $why" } })
+        if !tags.contains(tag) { tags.push(tag) }
     }
-    languages.sort()
-    let translations = [read_translation(language, entries.filter({ entry => entry.language == language }))? for language in languages]
+    tags.sort()
+    let translations = [read_translation(tag, entries.filter({ entry => entry.tag == tag }))? for tag in tags]
     if translations.is_empty() { fail Unreadable { why: "$folder has no `.msg` files" } }
-    let text = "// Written by Ichor from the .msg files here. Change those instead.\n${write_messages(namespace_of(folder, files)?, translations)?}"
+    let text = "// Written by Ichor from the .msg files here. Change those instead.\n${write_file(namespace_of(folder, files)?, translations)?}"
     let path = "$folder/$GENERATED_FILE"
     if std.sys.Fs.exists(path)? && std.sys.Fs.read_text(path)? == text { return }
     std.sys.write_text(path, text)?

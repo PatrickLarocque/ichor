@@ -1,90 +1,41 @@
 namespace ichor
 
-@derive(Language, std.Copy, std.Eq, std.Json)
-priv enum Lang { Fr, En, Ru }
+const ENGLISH: Catalog = Catalog {
+    language: "en"
+    numerals: Numerals { family: .English, separator: ",", separates_four_digits: true }
+    messages: [["Cart"], ["\u{e}", " due to ", "\u{f}"]]
+}
+const FRENCH: Catalog = Catalog {
+    language: "fr-CA"
+    numerals: Numerals { family: .French, separator: "\u{a0}", separates_four_digits: true }
+    messages: [["Panier"], ["\u{f}", " doit ", "\u{e}"]]
+}
 
-@derive(std.Copy)
-priv enum Status { Open, Closed, PaidOut }
+fn title() -> str needs { Locale } { Locale.message(0) }
+fn due(amount: i64, who: str) -> str needs { Locale } { Locale.filled(1, [.Integer(amount), .Text(who)]) }
 
-@derive(std.Copy)
-priv struct Cents { n: i64 }
-
-impl Localize<Lang> for Cents {
-    fn localize(value: Self, lang: Lang) -> str {
-        match lang { .En => "$$${value.n / 100}", _ => "${value.n / 100} $$" }
+test "an app starts in one language and loads another when it is chosen" {
+    let i18n = I18n.init(["en", "fr-CA"], ENGLISH, "de, en-GB;q=0.8")
+    assert i18n.language == "en"
+    i18n.choose("fr")
+    assert i18n.missing() == .Some("fr-CA")
+    provide { Locale.Of(i18n.catalog()) } { assert title() == "Cart" }
+    let received: Catalog = std.json.decode(std.json.encode(FRENCH))?
+    i18n.add(received)
+    assert i18n.missing() == .None
+    provide { Locale.Of(i18n.catalog()) } {
+        assert title() == "Panier"
+        assert due(1234, "Ada") == "Ada doit 1\u{a0}234"
+        assert Locale.category(1) == .One
     }
+    i18n.choose("ja")
+    assert i18n.language == "fr-CA"
 }
 
-@derive(Messages)
-priv struct Cart {
-    lang: Lang
-    status: Status
-    owed: Cents
-    fr: str = r#"
-        title = Panier
-        hello = Bonjour {$who} !
-        items = .input {$count :integer} .match $count
-            0   {{Rien}}
-            one {{{$count} article}}
-            *   {{{$count} articles}}
-        # Un commentaire.
-        due = {$owed} à payer
-        state = .match $status open {{Ouvert}} closed {{Fermé}} paid-out {{Réglé}}
-    "#
-    en: str = r#"
-        title = Cart
-        hello = Hello {$who}!
-        items = .input {$count :integer} .match $count
-            0   {{Nothing}}
-            one {{{$count} item}}
-            *   {{{$count} items}}
-        due = {$owed} due
-        state = .match $status open {{Open}} * {{Done}}
-    "#
-    ru: str = r#"
-        title = Корзина
-        hello = Привет, {$who}!
-        items = .input {$count :integer} .match $count
-            one {{{$count} товар}}
-            few {{{$count} товара}}
-            *   {{{$count} товаров}}
-        due = {$owed}
-        state = .match $status open {{A}} closed {{B}} paid-out {{C}}
-    "#
-}
-
-@derive impl std.Json for Cart.Texts;
-
-test "a message is said in the language of its texts" {
-    let french = Cart.texts(.Fr)
-    assert french.t(.Title) == "Panier"
-    assert french.t(.Hello("Ada")) == "Bonjour Ada !"
-    assert french.t(.Due { owed: Cents { n: 500 } }) == "5 $$ à payer"
-    assert french.t(.State { status: .PaidOut }) == "Réglé"
-    let english = Cart.texts(.En)
-    assert english.t(.Hello("Ada")) == "Hello Ada!"
-    assert english.t(.State(.PaidOut)) == "Done"
-    assert Cart.texts(.Ru).t(.Title) == "Корзина"
-}
-
-test "the texts of one language can be sent and read back" {
-    let sent = std.json.encode(Cart.texts(.Ru))
-    assert !sent.contains("Panier")
-    let received: Cart.Texts = std.json.decode(sent)?
-    assert received.t(.Items { count: 3 }) == "3 товара"
-}
-
-test "a number chooses its plural" {
-    let (french, english, russian) = (Cart.texts(.Fr), Cart.texts(.En), Cart.texts(.Ru))
-    for (count, fr, en, ru) in [
-        (0i64, "Rien", "Nothing", "0 товаров")
-        (1, "1 article", "1 item", "1 товар")
-        (3, "3 articles", "3 items", "3 товара")
-        (1234, "1\u{202f}234 articles", "1,234 items", "1\u{a0}234 товара")
-        (-1234567, "-1\u{202f}234\u{202f}567 articles", "-1,234,567 items", "-1\u{a0}234\u{a0}567 товаров")
-    ] {
-        assert french.t(.Items { count }) == fr
-        assert english.t(.Items { count }) == en
-        assert russian.t(.Items { count }) == ru
-    }
+test "a server answers each visitor in their language" {
+    let i18n = I18n.init(["en", "fr-CA"], ENGLISH, "")
+    i18n.add(FRENCH.clone())
+    provide { Locale.Of(i18n.catalog_for("fr-FR,fr;q=0.9,en;q=0.8")) } { assert title() == "Panier" }
+    provide { Locale.Of(i18n.catalog_for("EN-us")) } { assert title() == "Cart" }
+    provide { Locale.Of(i18n.catalog_for("ja")) } { assert title() == "Cart" }
 }

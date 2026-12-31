@@ -1,29 +1,68 @@
-// Written from the .msg files here by Ichor. Change those instead.
+// Written by Ichor from the .msg files here. Change those instead.
 namespace example
 
-pub struct OrderText {
-    pub en: str = r#"
-@locale en-CA
----
-title = Your order
-thanks = Thank you, {$name}!
+pub const LANGUAGES: [str; 2] = ["en", "fr"]
 
-# Where the parcel is.
-status = .match $status
-    packing    {{We are packing your order}}
-    on-its-way {{Your order is on its way}}
-    delivered  {{Delivered}}
-"#
-    pub fr: str = r#"
-@locale fr-CA
----
-title = Votre commande
-thanks = Merci, {$name} !
+pub const EN: ichor.Catalog = ichor.Catalog {
+    language: "en"
+    numerals: ichor.Numerals { family: .English, separator: ",", separates_four_digits: true }
+    messages: [
+        ["Your cart is empty"]
+        ["\u{0e}", " item"]
+        ["\u{0e}", " items"]
+        ["Pay ", "\u{0e}"]
+        ["Cart"]
+        ["We are packing your order"]
+        ["Your order is on its way"]
+        ["Delivered"]
+        ["Thank you, ", "\u{0e}", "!"]
+        ["Your order"]
+    ]
+}
 
-# Où en est le colis.
-status = .match $status
-    packing    {{On prépare votre commande}}
-    on-its-way {{Votre commande est en route}}
-    delivered  {{Livrée}}
-"#
+pub const FR: ichor.Catalog = ichor.Catalog {
+    language: "fr"
+    numerals: ichor.Numerals { family: .French, separator: " ", separates_four_digits: true }
+    messages: [
+        ["Votre panier est vide"]
+        ["\u{0e}", " article"]
+        ["\u{0e}", " articles"]
+        ["Payer ", "\u{0e}"]
+        ["Panier"]
+        ["On prépare votre commande"]
+        ["Votre commande est en route"]
+        ["Livrée"]
+        ["Merci, ", "\u{0e}", " !"]
+        ["Votre commande"]
+    ]
+}
+
+pub enum Cart {
+    Items { count: i64 }
+    Pay { total: example.Cents }
+    Title
+}
+
+@inline
+pub fn Cart.t(message: Cart) -> str needs { ichor.Locale } {
+    match message {
+        .Items { count } => ichor.Locale.filled(0 + (if count == 0 { 0 } else if ichor.Locale.category(count) == .One { 1 } else { 2 }), [.Integer(count)])
+        .Pay { total } => { let shown_total = total.localize(); ichor.Locale.filled(3, [.Text(shown_total)]) }
+        .Title => ichor.Locale.message(4)
+    }
+}
+
+pub enum Order {
+    Status { status: example.Status }
+    Thanks { name: str }
+    Title
+}
+
+@inline
+pub fn Order.t(message: Order) -> str needs { ichor.Locale } {
+    match message {
+        .Status { status } => ichor.Locale.message(5 + (match status { .Packing => 0, .OnItsWay => 1, .Delivered => 2 }))
+        .Thanks { name } => ichor.Locale.filled(8, [.Text(name)])
+        .Title => ichor.Locale.message(9)
+    }
 }

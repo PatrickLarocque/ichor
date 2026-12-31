@@ -1,8 +1,8 @@
-namespace ichor
+namespace msg
 
 priv struct Unreadable { why: str }
 
-priv struct Entry { key: str, variant: str, text: str }
+priv struct Entry { language: str, key: str, group: str, variant: str, text: str }
 
 priv enum Piece { Words(str), Value(str) }
 
@@ -19,7 +19,7 @@ priv fn variant_name(key: str) -> str {
     std.text.join(["${std.text.ascii_upper_str(word[0..1].clone())}${word[1..word.len()]}" for word in words if !word.is_empty()], "")
 }
 
-priv fn read_entries(text: str) -> Vec<Entry> fails { Unreadable } {
+priv fn read_entries(text: str, language: str, default_group: str) -> Vec<Entry> fails { Unreadable } {
     let entries: Vec<Entry> = []
     let outer: Option<u64> = .None
     let section = ""
@@ -37,7 +37,8 @@ priv fn read_entries(text: str) -> Vec<Entry> fails { Unreadable } {
         } else if !(words.starts_with("#") || words.starts_with("@") || words == "---") {
             let pair = words.split_once("=") ?? fail Unreadable { why: "`$words` is not `key = message`" }
             let key = "$section${pair.before.trim()}"
-            entries.push(Entry { variant: variant_name(key), key, text: pair.after.trim() })
+            let path = (if key.contains(".") { key.clone() } else { "$default_group.$key" }).rsplit_once(".") ?? continue
+            entries.push(Entry { language: language.clone(), key, group: variant_name(path.before), variant: variant_name(path.after), text: pair.after.trim() })
         }
     }
     entries

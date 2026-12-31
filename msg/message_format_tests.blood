@@ -1,4 +1,4 @@
-namespace ichor
+namespace msg
 
 priv fn wrong(text: str) -> str {
     let _ = read_message(text) catch { Unreadable { why } => return why }
@@ -26,7 +26,7 @@ test "entries can be indented, go on, and be in sections" {
             second
         [form]
         send = Go
-    ")?
-    assert [e.key.clone() for e in entries] == ["title", "long", "form.send"]
-    assert [e.text.clone() for e in entries] == ["Un = deux", "first\nsecond", "Go"]
+    ", "fr-CA", "order")?
+    assert ["${entry.group}.${entry.variant}" for entry in entries] == ["Order.Title", "Order.Long", "Form.Send"]
+    assert [entry.text.clone() for entry in entries] == ["Un = deux", "first\nsecond", "Go"]
 }

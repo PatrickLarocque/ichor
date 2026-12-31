@@ -1,0 +1,33 @@
+namespace msg
+
+priv fn written(french: str, english: str) -> str {
+    try {
+        write_messages("shop", [read_translation("fr", read_entries(french, "fr", "cart")?)?, read_translation("en", read_entries(english, "en", "cart")?)?])?
+    } catch { Unreadable { why } => why }
+}
+
+test "a mistake in the messages says where it is" {
+    assert written("title = Panier", "pay = Pay") == "`en` does not have `title`"
+    assert written("title = A\nTitle = B", "title = A") == "`Title` in `fr` is there twice"
+    assert written("pay = Payer {$$total}", "pay = Pay {$$totl}") == "`pay` takes `total` in `fr` and not in `en`"
+    assert written("pay = Payer {$$total}", "pay = Pay {$$total") == "`pay` in `en`: `}` is missing at the end"
+    assert written("n = {$$n :integer}", "n = {$$n}") == "`n` takes `n` as `i64` in `fr` and `str` in `en`"
+    assert written("n = {$$n :date}", "n = {$$n}") == "`n` in `fr`: `:date` is not supported: name a type of yours, such as `:shop.Price`"
+    assert written("n = .match $$n one {{a}} * {{b}}", "n = {$$n}") == "`n` in `fr`: `.match` cannot choose by `n`, which is a `str`: give it `:integer` or an enum of yours"
+    let count = ".input {$$n :integer} .match $$n"
+    assert written("n = $count few {{a}} * {{b}}", "n = b") == "`n` in `fr`: this language has no `few`"
+    assert written("n = $count one {{a}}", "n = $count * {{b}}") == "`n` in `fr`: nothing is said when it is `*`"
+    let status = ".input {$$s :shop.Status} .match $$s"
+    assert written("s = $status open {{a}} closed {{b}}", "s = $status open {{a}}") == "`s` in `en`: nothing is said when it is `closed`"
+}
+
+test "messages become an enum, and a function that finds them in the catalog" {
+    let count = "n = .input {$$n :integer} .match $$n one {{{$$n} \"x\"}} * {{{$$n} \\\\}}"
+    let code = written("$count\nhello = {$$who}, bonjour", "$count\nhello = Hello {$$who}")
+    assert code.contains("pub enum Cart {\n    Hello { who: str }\n    N { n: i64 }\n}")
+    assert code.contains(".Hello { who } => ichor.Locale.filled(0, [.Text(who)])")
+    assert code.contains(".N { n } => ichor.Locale.filled(1 + (if ichor.Locale.category(n) == .One { 0 } else { 1 }), [.Integer(n)])")
+    assert code.contains("[\"\\u{0e}\", \", bonjour\"]")
+    assert code.contains("[\"\\u{0e}\", \" \\\"x\\\"\"]")
+    assert code.contains("[\"\\u{0e}\", \" \\\\\"]")
+}

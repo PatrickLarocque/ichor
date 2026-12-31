@@ -1,39 +1,52 @@
 namespace ichor
 
-pub trait Localize<Lang> {
-    fn localize(value: Self, lang: Lang) -> str
-}
+@derive(std.Json)
+pub struct Numerals { pub family: Family, pub separator: str, pub separates_four_digits: bool }
 
-@deriver(derive_language, uses: [Family, Numerals])
-pub trait Language {
-    fn numerals(lang: Self) -> Numerals
-}
-
-@deriver(
-    derive_messages,
-    uses: [Category, Shown, Vec],
-    outputs: ["enum {T}.Message", "struct {T}.Texts", "fn {T}.Texts.t", "fn {T}.texts"],
-)
-pub trait Messages {}
-
-priv const FIRST_VALUE_MARK: u8 = 14
-priv const VALUE_MARKS: u64 = 18
-
-priv fn value_mark(position: u64) -> str { std.text.from_scalar(FIRST_VALUE_MARK.to_u32() + position.to_u32()) }
+@derive(std.Json)
+pub struct Catalog { pub language: str, pub numerals: Numerals, pub messages: Vec<Vec<str>> }
 
 @derive(Copy)
-priv enum Shown { Words(view str), Integer(i64) }
+pub enum Value { Text(view str), Integer(i64) }
 
-priv fn fill<Lang: Language>(lines: [str], first: u64, count: u64, shown: [Shown], length: u64, lang: Lang) -> str {
-    let filled = std.text.with_capacity(length)
-    for piece in lines[first..first + count] {
-        if piece.is_empty() { continue }
-        let position = piece.byte(0).wrapping_sub(FIRST_VALUE_MARK).to_u64()
-        if position >= shown.len() { filled.push(piece); continue }
-        match shown[position] { .Words(words) => filled.push(words), .Integer(number) => push_integer(mut filled, number, lang.numerals()) }
+pub service Locale {
+    fn language() -> str
+    fn message(position: u64) -> str
+    fn filled(position: u64, values: [Value]) -> str
+    fn category(number: i64) -> Category
+}
+
+pub layer Locale.Of(catalog: view Catalog): Locale {
+    fn language() -> str { catalog.language.clone() }
+    fn message(position: u64) -> str { catalog.messages[position][0].clone() }
+    fn filled(position: u64, values: [Value]) -> str { fill(catalog.messages[position], values, catalog.numerals) }
+    fn category(number: i64) -> Category { plural_category(catalog.numerals.family, number) }
+}
+
+pub const FIRST_VALUE: u8 = 14
+
+priv fn fill(pieces: [str], values: [Value], numerals: Numerals) -> str {
+    let filled = std.text.with_capacity(48)
+    for piece in pieces {
+        let position = piece.byte(0).wrapping_sub(FIRST_VALUE).to_u64()
+        if position >= values.len() { filled.push(piece); continue }
+        match values[position] { .Text(text) => filled.push(text), .Integer(number) => push_integer(mut filled, number, numerals) }
     }
     filled
 }
 
-priv fn localized<Lang, T: Localize<Lang>>(value: T, lang: Lang) -> str { value.localize(lang) }
-priv fn is_category<Lang: Language>(number: i64, lang: Lang, category: Category) -> bool { plural_category(lang.numerals().family, number) == category }
+pub fn push_integer(mut written: str, number: i64, numerals: Numerals) {
+    let digits = number.abs().to_u64()
+    if number < 0 { written.push("-") }
+    if digits < 1000 || digits < 10_000 && !numerals.separates_four_digits { written.push_u64(digits); return }
+    push_groups(mut written, digits / 1000, if numerals.family == .Hindi { 100 } else { 1000 }, numerals.separator)
+    written.push(numerals.separator)
+    written.push_u64_pad_start(digits % 1000, 3, std.text.Char('0'))
+}
+
+priv fn push_groups(mut written: str, digits: u64, size: u64, separator: str) {
+    if digits < size { written.push_u64(digits); return }
+    push_groups(mut written, digits / size, size, separator)
+    written.push(separator)
+    written.push_u64_pad_start(digits % size, if size == 100 { 2 } else { 3 }, std.text.Char('0'))
+}

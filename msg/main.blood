@@ -2,63 +2,52 @@ namespace msg
 
 const GENERATED_FILE: str = "messages.gen.blood"
 
-priv struct Failure { why: str }
-
-priv fn type_name(name: str) -> str {
-    let words = name.replace("-", "_").split("_")
-    std.text.join(["${std.text.ascii_upper_str(word[0..1].clone())}${word[1..word.len()]}" for word in words if !word.is_empty()], "")
-}
-
-priv fn quoted(text: str) -> str {
-    let fence = "#"
-    while text.contains("\"$fence") { fence.push("#") }
-    "r$fence\"\n${text.trim_end()}\n\"$fence"
-}
-
-priv fn namespace_of(folder: str, files: Vec<str>) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, Failure } {
+priv fn namespace_of(folder: str, files: Vec<str>) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, Unreadable } {
     for file in files {
-        if !file.ends_with(".blood") || file == GENERATED_FILE { continue }
+        if !file.ends_with(".blood") || file == GENERATED_FILE || file == "package.blood" { continue }
         for line in std.sys.Fs.read_text("$folder/$file")?.lines() {
             if line.starts_with("namespace ") { return line[10..line.len()].trim() }
         }
     }
-    fail Failure { why: "$folder: no Blood file here says what `namespace` the messages go in" }
+    fail Unreadable { why: "$folder: no Blood file here says what `namespace` the messages go in" }
 }
 
-priv fn write(folder: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, Failure } {
-    let files: Vec<str> = []
-    for entry in std.sys.Fs.list(folder)? {
-        if entry.hidden { continue }
-        if entry.kind is .Dir { write("$folder/${entry.name}")? } else { files.push(entry.name.clone()) }
-    }
+pub fn write_folder(folder: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, Unreadable } {
+    let files = [entry.name.clone() for entry in std.sys.Fs.list(folder)? if !entry.hidden]
     files.sort()
-    let structs = ""
-    let open_struct = ""
+    let languages: Vec<str> = []
+    let entries: Vec<Entry> = []
     for file in files {
         if !file.ends_with(".msg") { continue }
         let parts = file.split(".")
-        if parts.len() != 3 { fail Failure { why: "$folder/$file: name it `<struct>.<language>.msg`" } }
-        if parts[0] != open_struct { structs.push("${if open_struct.is_empty() { "" } else { "}\n" }}\npub struct ${type_name(parts[0])}Text {\n") }
-        open_struct = parts[0].clone()
-        let language = std.text.ascii_lower_str(parts[1].replace("-", "_"))
-        structs.push("    pub $language: str = ${quoted(std.sys.Fs.read_text("$folder/$file")?)}\n")
+        let language = parts[parts.len() - 2].replace("_", "-")
+        let group = if parts.len() == 2 { "messages" } else { parts[0].clone() }
+        let text = std.sys.Fs.read_text("$folder/$file")?
+        entries.append_cloned(read_entries(text, language, group) catch { Unreadable { why } => fail Unreadable { why: "$folder/$file: $why" } })
+        if !languages.contains(language) { languages.push(language) }
     }
-    if structs.is_empty() { return }
-    let text = "// Written from the .msg files here by Ichor. Change those instead.\nnamespace ${namespace_of(folder, files)?}\n$structs}\n"
+    languages.sort()
+    let translations = [read_translation(language, entries.filter({ entry => entry.language == language }))? for language in languages]
+    if translations.is_empty() { fail Unreadable { why: "$folder has no `.msg` files" } }
+    let text = "// Written by Ichor from the .msg files here. Change those instead.\n${write_messages(namespace_of(folder, files)?, translations)?}"
     let path = "$folder/$GENERATED_FILE"
     if std.sys.Fs.exists(path)? && std.sys.Fs.read_text(path)? == text { return }
     std.sys.write_text(path, text)?
     std.sys.Stdio.eprintln("wrote $path")
 }
 
-pub fn main() fails { std.sys.IoError, std.Malformed, Failure } {
+pub fn main() -> u8 {
     provide { std.sys.Host } {
         let args = std.os.args()
-        if args.is_empty() { fail Failure { why: "name the folder that has the .msg files" } }
-        while args.contains("--watch") {
-            write(args[0]) catch { Failure { why } => std.sys.Stdio.eprintln(why), _ => ? }
+        if args.is_empty() { std.sys.Stdio.eprintln("name the folder that has the .msg files"); return 1 }
+        let problem = ""
+        while true {
+            let found = try { write_folder(args[0])?; "" } catch { Unreadable { why } => why, std.sys.IoError { path, .. } => "$path cannot be read or written", std.Malformed { .. } => "${args[0]} has a file that is not UTF-8" }
+            if found != problem && !found.is_empty() { std.sys.Stdio.eprintln(found) }
+            if !args.contains("--watch") { return if found.is_empty() { 0 } else { 1 } }
+            problem = found
             std.time.sleep(std.time.millis(200))
         }
-        write(args[0])?
+        0
     }
 }

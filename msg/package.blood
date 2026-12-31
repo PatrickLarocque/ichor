@@ -4,4 +4,5 @@ Package {
     entry: "msg.main"
     caps: [.Fs, .Stdio, .Env, .Clock]
     test_caps: [.Fs]
+    deps: [Dep { name: "ichor", source: .Workspace }]
 }

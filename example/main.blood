@@ -1,20 +1,22 @@
 namespace example
 
-fn receipt(cart: Cart.Texts, order: Order.Texts, name: str, count: i64) -> str {
+fn receipt(name: str, count: i64) -> str needs { ichor.Locale } {
     let total = Cents { n: count * 1250 }
     std.text.join([
-        cart.t(.Title)
-        cart.t(.Items { count })
-        cart.t(.Pay { total })
-        order.t(.Thanks { name: name.clone() })
-        order.t(.Status(.OnItsWay))
+        Cart.t(.Title)
+        Cart.t(.Items { count })
+        Cart.t(.Pay { total })
+        Order.t(.Thanks { name: name.clone() })
+        Order.t(.Status { status: .OnItsWay })
     ], "\n")
 }
 
 pub fn main() {
     provide { std.sys.Host } {
-        for lang in [Lang.Fr, Lang.En] {
-            std.sys.Stdio.eprintln(receipt(Cart.texts(lang), Order.texts(lang), "Vlad", 3))
-        }
+        let i18n = ichor.I18n.init(LANGUAGES, FR, "fr-CA")
+        provide { ichor.Locale.Of(i18n.catalog()) } { std.sys.Stdio.eprintln(receipt("Vlad", 3)) }
+        i18n.choose("en")
+        if i18n.missing() is .Some(_) { i18n.add(EN.clone()) }
+        provide { ichor.Locale.Of(i18n.catalog()) } { std.sys.Stdio.eprintln(receipt("Vlad", 3)) }
     }
 }

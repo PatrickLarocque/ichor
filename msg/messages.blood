@@ -1,0 +1,181 @@
+namespace msg
+
+priv struct Translation { language: str, entries: Vec<Entry>, messages: Vec<Message> }
+
+priv struct Choice { value: str, function: str, keys: Vec<str> }
+
+priv fn blood_type(function: str) -> str {
+    match function { "" | "string" => "str", "integer" => "i64", _ => function.clone() }
+}
+
+priv fn is_own_type(function: str) -> bool { function.contains(".") }
+
+priv fn quoted(text: str) -> str {
+    "\"${text.replace("\\", "\\\\").replace("\"", "\\\"").replace("$$", "$$$$").replace("\n", "\\n")}\""
+}
+
+priv fn value_mark(position: u64) -> str { "\"\\u{${std.text.fmt_hex_u64(ichor.FIRST_VALUE.to_u64() + position, 2)}}\"" }
+
+priv fn read_translation(language: str, move entries: Vec<Entry>) -> Translation fails { Unreadable } {
+    let numerals = numerals_of(language) ?? fail Unreadable { why: "how `$language` writes numbers is not known: add it to `numerals_of` in Ichor" }
+    entries.sort_by_key({ entry => (entry.group.clone(), entry.variant.clone()) })
+    let messages: Vec<Message> = []
+    for at in 0..entries.len() {
+        let Entry { key, group, variant, text } = entries[at]
+        if at > 0 && entries[at - 1].group == group && entries[at - 1].variant == variant { fail Unreadable { why: "`$key` in `$language` is there twice" } }
+        try {
+            let message = read_message(text)?
+            check_values(message, numerals.family)?
+            messages.push(message)
+        } catch { Unreadable { why } => fail Unreadable { why: "`$key` in `$language`: $why" } }
+    }
+    Translation { language: language.clone(), entries, messages }
+}
+
+priv fn check_values(message: Message, family: ichor.Family) fails { Unreadable } {
+    for value in message.values {
+        let Value { name, function } = value
+        if !is_own_type(function) && blood_type(function) == function { fail Unreadable { why: "`:$function` is not supported: name a type of yours, such as `:shop.Price`" } }
+        for key in keys_of(message, name) {
+            if is_own_type(function) || key == "*" { continue }
+            if function != "integer" { fail Unreadable { why: "`.match` cannot choose by `$name`, which is a `str`: give it `:integer` or an enum of yours" } }
+            if category_of(key) is .Some(category) {
+                if !has_category(family, category) { fail Unreadable { why: "this language has no `$key`" } }
+            } else {
+                let _ = std.num.parse_u64(key) catch { _ => fail Unreadable { why: "`$key` is neither a number nor a plural" } }
+            }
+        }
+    }
+}
+
+priv fn check_same(first: Translation, other: Translation) fails { Unreadable } {
+    let names = [(entry.group.clone(), entry.variant.clone()) for entry in other.entries]
+    for at in 0..first.entries.len() {
+        let Entry { key, group, variant, .. } = first.entries[at]
+        let position = names.find_index({ name => name.0 == group && name.1 == variant }) ?? fail Unreadable { why: "`${other.language}` does not have `$key`" }
+        for value in first.messages[at].values {
+            let same = other.messages[position].values.find({ one => one.name == value.name }) ?? fail Unreadable { why: "`$key` takes `${value.name}` in `${first.language}` and not in `${other.language}`" }
+            if blood_type(same.function) != blood_type(value.function) { fail Unreadable { why: "`$key` takes `${value.name}` as `${blood_type(value.function)}` in `${first.language}` and `${blood_type(same.function)}` in `${other.language}`" } }
+        }
+    }
+}
+
+priv fn category_of(key: str) -> Option<ichor.Category> {
+    match key { "zero" => .Some(.Zero), "one" => .Some(.One), "two" => .Some(.Two), "few" => .Some(.Few), "many" => .Some(.Many), "other" => .Some(.Other), _ => .None }
+}
+
+priv fn keys_of(message: Message, value: str) -> Vec<str> {
+    let at = message.selectors.find_index({ selector => selector == value }) ?? return []
+    [form.keys[at].clone() for form in message.forms]
+}
+
+priv fn choices_of(messages: Vec<Message>) -> Vec<Choice> {
+    let choices: Vec<Choice> = []
+    for value in messages[0].values {
+        let choosing = [keys_of(message, value.name) for message in messages if message.selectors.contains(value.name)]
+        if choosing.is_empty() { continue }
+        let keys: Vec<str> = []
+        for own in choosing { for key in own { if key != "*" && !keys.contains(key) { keys.push(key.clone()) } } }
+        keys.sort_by_key({ key => category_of(key).is_some() })
+        if value.function == "integer" || !choosing.any({ own => !own.contains("*") }) { keys.push("*") }
+        choices.push(Choice { value: value.name.clone(), function: value.function.clone(), keys })
+    }
+    choices
+}
+
+priv fn key_fits(own: str, key: str, family: ichor.Family) -> bool {
+    if own == "*" || own == key { return true }
+    let number = std.num.parse_i64(key) ?? return false
+    category_of(own) == .Some(ichor.plural_category(family, number))
+}
+
+priv fn exactness(form: Form) -> u64 {
+    form.keys.fold(0, { rank, key => rank * 3 + if key == "*" { 2 } else if category_of(key).is_some() { 1 } else { 0 } })
+}
+
+priv fn chosen_pieces(message: Message, choices: Vec<Choice>, keys: Vec<str>, family: ichor.Family) -> Vec<Piece> fails { Unreadable } {
+    let chosen = [keys[choices.find_index({ choice => choice.value == selector }) ?? 0].clone() for selector in message.selectors]
+    let forms = message.forms.clone()
+    forms.sort_by_key(exactness)
+    for form in forms {
+        if [at for at in 0..chosen.len() if !key_fits(form.keys[at], chosen[at], family)].is_empty() { return form.pieces.clone() }
+    }
+    fail Unreadable { why: "nothing is said when it is `${std.text.join(keys, " ")}`" }
+}
+
+priv fn combinations(choices: Vec<Choice>) -> Vec<Vec<str>> {
+    let all: Vec<Vec<str>> = [[]]
+    for choice in choices {
+        let longer: Vec<Vec<str>> = []
+        for keys in all { for key in choice.keys { longer.push(keys.clone()); longer[longer.len() - 1].push(key.clone()) } }
+        all = longer
+    }
+    all
+}
+
+priv fn write_choice(choice: Choice) -> str {
+    let Choice { value, function, keys } = choice
+    let last = keys.len() - 1
+    if function != "integer" {
+        let arms = ["${if keys[at] == "*" { "_" } else { ".${variant_name(keys[at])}" }} => $at" for at in 0..keys.len()]
+        return "match $value { ${std.text.join(arms, ", ")} }"
+    }
+    let tests = ["if ${if category_of(keys[at]).is_some() { "ichor.Locale.category($value) == .${variant_name(keys[at])}" } else { "$value == ${keys[at]}" }} { $at } else " for at in 0..last]
+    "${std.text.join(tests, "")}{ $last }"
+}
+
+priv fn write_arm(variant: str, messages: Vec<Message>, choices: Vec<Choice>, first_position: u64) -> str {
+    let values = messages[0].values.clone()
+    let position = ""
+    for choice in choices { position = if position.is_empty() { write_choice(choice) } else { "($position) * ${choice.keys.len()} + (${write_choice(choice)})" } }
+    let place = if choices.is_empty() { "$first_position" } else { "$first_position + ($position)" }
+    let shown = shown_values(messages)
+    let names = if values.is_empty() { "" } else { " { ${std.text.join([value.name.clone() for value in values], ", ")} }" }
+    if shown.is_empty() { return "        .$variant$names => ichor.Locale.message($place)\n" }
+    let written = [match value.function { "integer" => ".Integer(${value.name})", _ => if is_own_type(value.function) { ".Text(shown_${value.name})" } else { ".Text(${value.name})" } } for value in shown]
+    let localized = ["let shown_${value.name} = ${value.name}.localize(); " for value in shown if is_own_type(value.function)]
+    let filled = "ichor.Locale.filled($place, [${std.text.join(written, ", ")}])"
+    "        .$variant$names => ${if localized.is_empty() { filled } else { "{ ${std.text.join(localized, "")}$filled }" }}\n"
+}
+
+priv fn shown_values(messages: Vec<Message>) -> Vec<Value> {
+    messages[0].values.filter({ value => messages.any({ message => message.forms.any({ form => form.pieces.any({ piece => piece is .Value(name) && name == value.name }) }) }) })
+}
+
+priv fn write_messages(namespace_name: str, translations: Vec<Translation>) -> str fails { Unreadable } {
+    let first = translations[0]
+    for other in translations { check_same(first, other)?; check_same(other, first)? }
+    let lines: Vec<Vec<str>> = [[] for _ in translations]
+    let (code, variants, arms) = ("", "", "")
+    for at in 0..first.entries.len() {
+        let Entry { key, group, variant, .. } = first.entries[at]
+        let messages = [translation.messages[at].clone() for translation in translations]
+        let choices = choices_of(messages)
+        let fields = ["${value.name}: ${blood_type(value.function)}" for value in messages[0].values]
+        variants.push("    $variant${if fields.is_empty() { "" } else { " { ${std.text.join(fields, ", ")} }" }}\n")
+        arms.push(write_arm(variant, messages, choices, lines[0].len()))
+        let shown = shown_values(messages)
+        for own in 0..translations.len() {
+            let family = numerals_of(translations[own].language).map({ move numerals => numerals.family }) ?? .English
+            for keys in combinations(choices) {
+                let pieces = chosen_pieces(messages[own], choices, keys, family) catch { Unreadable { why } => fail Unreadable { why: "`$key` in `${translations[own].language}`: $why" } }
+                lines[own].push(std.text.join([match piece { .Words(words) => quoted(words), .Value(name) => value_mark(shown.find_index({ value => value.name == name }) ?? 0) } for piece in pieces], ", "))
+            }
+        }
+        if at + 1 == first.entries.len() || first.entries[at + 1].group != group {
+            code.push("\npub enum $group {\n$variants}\n\n@inline\npub fn $group.t(message: $group) -> str needs { ichor.Locale } {\n    match message {\n$arms    }\n}\n")
+            variants = ""
+            arms = ""
+        }
+    }
+    let languages = [quoted(translation.language) for translation in translations]
+    let head = "namespace $namespace_name\n\npub const LANGUAGES: [str; ${languages.len()}] = [${std.text.join(languages, ", ")}]\n"
+    for own in 0..translations.len() {
+        let language = translations[own].language.clone()
+        let ichor.Numerals { family, separator, separates_four_digits } = numerals_of(language) ?? continue
+        head.push("\npub const ${std.text.ascii_upper_str(language.replace("-", "_"))}: ichor.Catalog = ichor.Catalog {\n    language: ${quoted(language)}\n    numerals: ichor.Numerals { family: .${variant_name(family.name())}, separator: ${quoted(separator)}, separates_four_digits: $separates_four_digits }\n    messages: [\n")
+        for line in lines[own] { head.push("        [${if line.is_empty() { "\"\"" } else { line }}]\n") }
+        head.push("    ]\n}\n")
+    }
+    "$head$code"
+}

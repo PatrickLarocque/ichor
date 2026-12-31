@@ -14,7 +14,7 @@ fn receipt(name: str, count: i64) -> str needs { Internationalization } {
 pub fn main() {
     provide { std.sys.Host } {
         for locale in [Locale.Fr, Locale.En] {
-            provide { Internationalization.In(locale) } { std.sys.Stdio.eprintln(receipt("Vlad", 3)) }
+            provide { Internationalization.WithLocale(locale) } { std.sys.Stdio.eprintln(receipt("Vlad", 3)) }
         }
     }
 }

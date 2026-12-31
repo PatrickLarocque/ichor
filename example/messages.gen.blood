@@ -22,13 +22,13 @@ pub service Internationalization {
     fn add_part(mut text: str, position: u64)
 }
 
-pub layer Internationalization.In(locale: Locale): Internationalization {
+pub layer Internationalization.WithLocale(locale: Locale): Internationalization {
     fn locale() -> Locale { locale }
     fn text(position: u64) -> str { match locale { .En => text_en(position), .Fr => text_fr(position) } }
     fn add_part(mut text: str, position: u64) { match locale { .En => text.push(part_en(position)), .Fr => text.push(part_fr(position)) } }
 }
 
-pub layer Internationalization.Loaded(texts: view ichor.Texts<Locale>): Internationalization {
+pub layer Internationalization.WithTexts(texts: view ichor.Texts<Locale>): Internationalization {
     fn locale() -> Locale { texts.locale }
     fn text(position: u64) -> str { texts.whole[position].clone() }
     fn add_part(mut text: str, position: u64) { text.push(texts.parts[position]) }

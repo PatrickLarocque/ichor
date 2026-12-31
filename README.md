@@ -23,7 +23,7 @@ fn cart_page(count: i64, total: Price) -> str needs { Internationalization } {
     std.text.join([Cart.t(.Title), Cart.t(.Items { count }), Cart.t(.Pay { total })], "\n")
 }
 
-provide { Internationalization.In(.Fr) } { cart_page(3, total) }
+provide { Internationalization.WithLocale(.Fr) } { cart_page(3, total) }
 ```
 
 `[cart]` becomes the enum `Cart`, each message becomes a variant, and each `{$value}` becomes a typed field. Code inside
@@ -64,8 +64,8 @@ The files define the locales. With `en.msg` and `fr.msg`, Ichor generates:
 | `Locale.preferred(text)` | The first supported locale in a tag such as `fr-CA`, or in an `Accept-Language` header |
 | `Locale.tag(locale)` | The tag, such as `"fr"` |
 | `Locale.texts(locale)` | All the text of one locale, to send to a browser or to start one with |
-| `Internationalization.In(locale)` | Uses text compiled into the program |
-| `Internationalization.Loaded(texts)` | Uses text loaded while the program runs |
+| `Internationalization.WithLocale(locale)` | Uses text compiled into the program |
+| `Internationalization.WithTexts(texts)` | Uses text loaded while the program runs |
 
 To add a locale, add its file. Code that matches on `Locale` then doesn't compile until it handles the new one.
 
@@ -75,7 +75,7 @@ Choose the locale for each request:
 
 ```blood
 let locale = Locale.preferred(accept_language) ?? .En
-provide { Internationalization.In(locale) } { cart_page(count, total) }
+provide { Internationalization.WithLocale(locale) } { cart_page(count, total) }
 ```
 
 ### In a browser
@@ -104,7 +104,7 @@ state.locales.load(std.json.decode<ichor.Texts<Locale>>(response.text())?)
 Use the active locale where you draw:
 
 ```blood
-provide { Internationalization.Loaded(state.locales.texts()) } { cart(mut v, state.count) }
+provide { Internationalization.WithTexts(state.locales.texts()) } { cart(mut v, state.count) }
 ```
 
 The server creates the JSON with `std.json.encode(Locale.En.texts())`. `load` ignores text from a build that has

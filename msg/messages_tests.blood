@@ -1,0 +1,31 @@
+namespace msg
+
+priv fn written(french: str, english: str) -> str {
+    try {
+        write_file("shop", [read_translation("fr", read_entries(french, "fr", "cart")?)?, read_translation("en", read_entries(english, "en", "cart")?)?])?
+    } catch { Unreadable { why } => why }
+}
+
+test "a mistake in the messages says where it is" {
+    assert written("title = Panier", "pay = Pay") == "`en` does not have `title`"
+    assert written("title = A\nTitle = B", "title = A") == "`Title` in `fr` is there twice"
+    assert written("pay = Payer {$$total}", "pay = Pay {$$totl}") == "`pay` takes `total: str` in `fr` and not in `en`"
+    assert written("pay = Payer {$$total}", "pay = Pay {$$total") == "`pay` in `en`: `}` is missing at the end"
+    assert written("n = {$$n :integer}", "n = {$$n}") == "`n` takes `n: i64` in `fr` and not in `en`"
+    assert written("n = {$$n :date}", "n = {$$n}") == "`n` in `fr`: `:date` is not supported: name a type of yours, such as `:shop.Price`"
+    let count = ".input {$$n :integer} .match $$n"
+    assert written("n = $count few {{a}} * {{b}}", "n = b") == "`n` in `fr`: this language has no `few`"
+    assert written("n = $count one {{a}}", "n = b") == "`n` in `fr`: `.match n` needs a `*`, for every other number"
+}
+
+test "messages become an enum and a match" {
+    let count = "n = .input {$$n :integer} .match $$n * {{{$$n} \\\\}} 0 {{none}} one {{{$$n} \"x\"}}"
+    let status = "s = .input {$$s :shop.Status} .match $$s paid-out {{a}} * {{b}}"
+    let code = written("$count\nhello = {$$who}, bonjour\n$status", "$count\nhello = Hello {$$who}\n$status")
+    assert code.contains("pub enum Cart {\n    Hello { who: str }\n    N { n: i64 }\n    S { s: shop.Status }\n}")
+    assert code.contains("match Internationalization.locale() { .Fr => { let text = std.text.with_capacity(32); text.push(who); Internationalization.add_part(mut text, 0); text }, .En =>")
+    assert code.contains("match (n, category(n)) {\n            (0, _) => Internationalization.text(0)\n            (_, .One) => {")
+    assert code.contains("match (s) {\n            (.PaidOut) => Internationalization.text(1)\n            (_) => Internationalization.text(2)\n        }")
+    assert code.contains("1 => \" \\\"x\\\"\"")
+    assert code.contains("2 => \" \\\\\"")
+}

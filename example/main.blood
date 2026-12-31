@@ -1,20 +1,20 @@
 namespace example
 
-fn receipt(name: str, count: i64) -> str needs { ichor.Page } {
+fn receipt(name: str, count: i64) -> str needs { Internationalization } {
     let total = Cents { n: count * 1250 }
     std.text.join([
         Cart.t(.Title)
         Cart.t(.Items { count })
         Cart.t(.Pay { total })
         Order.t(.Thanks { name: name.clone() })
-        Order.t(.Status(.OnItsWay))
+        Order.t(.Status { status: .OnItsWay })
     ], "\n")
 }
 
 pub fn main() {
     provide { std.sys.Host } {
-        for lang in [Lang.Fr, Lang.En] {
-            provide { Lang.Page(lang) } { std.sys.Stdio.eprintln(receipt("Vlad", 3)) }
+        for locale in [Locale.Fr, Locale.En] {
+            provide { Internationalization.WithLocale(locale) } { std.sys.Stdio.eprintln(receipt("Vlad", 3)) }
         }
     }
 }

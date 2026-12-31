@@ -1,1 +1,1 @@
-Workspace { members: ["ichor", "example"], toolchain: "0.0.28" }
+Workspace { members: ["ichor", "msg", "example"], toolchain: "0.0.28" }

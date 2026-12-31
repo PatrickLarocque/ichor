@@ -8,9 +8,9 @@ struct Name { group: str, variant: str }
 struct Locale { tag: str, language: ichor.Language, messages: std.BTreeMap<Name, Message>, texts: Vec<str> }
 
 fn Source.new(file: str, move text: str) -> Source {
-    let parts = file.split(".")
-    let group = if parts.len() == 2 { "messages" } else { parts[0].clone() }
-    Source { file: file.clone(), group, tag: parts[parts.len() - 2].replace("_", "-"), text }
+    let stem = file.strip_suffix(".json") ?? (file.strip_suffix(".msg") ?? file.clone())
+    let name = stem.rsplit_once(".") ?? std.text.Pair { before: "messages", after: stem }
+    Source { file: file.clone(), group: name.before, tag: name.after.replace("_", "-"), text }
 }
 
 fn read_locales(sources: Vec<Source>) -> Vec<Locale> fails { Mistake } {

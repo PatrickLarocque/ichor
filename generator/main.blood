@@ -61,5 +61,5 @@ fn update(folder: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoErr
 
 fn namespace_of(code: str) -> str {
     let line = code.lines().find({ line => line.starts_with("namespace ") }) ?? return ""
-    line.replace("namespace ", "").trim()
+    (line.strip_prefix("namespace ") ?? line).trim()
 }

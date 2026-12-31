@@ -19,7 +19,7 @@ enum Mistake {
     TwoTypes { name: str, first: Type, second: Type }
     KeyCount { keys: str }
     BadNumberKey { key: str }
-    NoFallback { name: str }
+    NoFallback
 }
 
 fn Mistake.within(move mistake: Mistake, place: str) -> Mistake {
@@ -47,6 +47,6 @@ fn Mistake.describe(mistake: Mistake) -> str {
         .TwoTypes { name, first, second } => "`$name` is both `${first.code()}` and `${second.code()}`"
         .KeyCount { keys } => "`$keys` does not have one key for each value that `match` names"
         .BadNumberKey { key } => "`$key` is not a number, a plural form of this language or `*`"
-        .NoFallback { name } => "`match` on `$name` needs a `*`, for everything else"
+        .NoFallback => "`match` needs a text for everything else, with a `*` for each number or text"
     }
 }

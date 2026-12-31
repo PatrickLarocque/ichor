@@ -31,12 +31,10 @@ fn Reader.read_match(mut reader: Reader) fails { Mistake } {
         let keys = reader.read_keys()?
         reader.read_form(keys)?
     }
-    for at in 0..reader.message.selectors.len() {
-        let name = reader.message.selectors[at].clone()
-        let has_fallback = reader.message.forms.any({ form => form.keys[at] == .Any })
-        let is_complete = reader.message.type_of(name) is .Own(_) && !reader.message.forms.is_empty()
-        if !has_fallback && !is_complete { fail .NoFallback { name } }
-    }
+    let has_fallback = reader.message.forms.any({ form =>
+        form.keys.all({ key => key == .Any || key is .Variant(_) })
+    })
+    if !has_fallback { fail .NoFallback }
 }
 
 fn Reader.read_keys(mut reader: Reader) -> Vec<Key> fails { Mistake } {
@@ -132,7 +130,9 @@ fn Reader.take_until(mut reader: Reader, ends: u8 -> bool) -> str {
     reader.take_to(std.text.find_byte_from(reader.text, reader.at, ends) ?? reader.text.len())
 }
 
-fn Reader.skip_space(mut reader: Reader) { let _ = reader.take_until({ byte => byte > ' ' }) }
+fn Reader.skip_space(mut reader: Reader) {
+    reader.at = std.text.skip_bytes(reader.text, reader.at, { byte => byte <= ' ' })
+}
 
 fn Reader.expect(mut reader: Reader, mark: str) fails { Mistake } {
     if !reader.takes(mark) { fail reader.expected("`$mark`") }

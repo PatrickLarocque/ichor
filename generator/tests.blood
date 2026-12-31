@@ -122,6 +122,11 @@ test "only the last mistake stays in the generated file" {
     }
 }
 
+test "a match with a gap is refused" {
+    let start = "m = .input {$$a :integer} .input {$$b :integer} .match $$a $$b"
+    assert generated([("en.msg", "$start 0 * {{x}} * 0 {{y}}")]).contains("text for everything else")
+}
+
 test "a value may get its type after its first use" {
     assert generated([("en.msg", "a = {$$n} of {$$n :integer}")]).contains("A { n: i64 }")
 }
@@ -149,7 +154,7 @@ test "the order of the texts does not matter, and every number has one" {
         let code = generated([("cart.en.msg", "$start${std.text.join(forms, " ")}")])
         let same = generated([("cart.en.msg", "$start${std.text.join(turned, " ")}")])
         let without_rest = generated([("cart.en.msg", "$start${std.text.join(forms.slice(0, 6), " ")}")])
-        is_code(code) && code == same && without_rest.contains("`a` needs a `*`")
+        is_code(code) && code == same && without_rest.contains("text for everything else")
     }
 }
 

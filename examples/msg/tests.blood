@@ -29,5 +29,5 @@ test "text that was fetched reads the same as text that was compiled in" {
 test "the receipt in both languages" {
     assert provide { Internationalization.WithLocale(.Fr) } { receipt("Vlad", 3) } == "Panier\n3 articles\nPayer 37,50 $$\nMerci, Vlad !\nVotre commande est en route"
     assert provide { Internationalization.WithLocale(.En) } { receipt("Vlad", 1) } == "Cart\n1 item\nPay $$12.50\nThank you, Vlad!\nYour order is on its way"
-    assert provide { Internationalization.WithLocale(.En) } { Order.t(.Terms) } == "\"Standard\" is $$5 \\ {free} over $$50"
+    assert provide { Internationalization.WithLocale(.En) } { Order.t(.Terms) } == "\"Standard\" shipping is $$5"
 }

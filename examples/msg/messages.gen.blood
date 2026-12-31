@@ -87,7 +87,7 @@ priv fn text_en(position: u64) -> str {
         2 => "We are packing your order"
         3 => "Your order is on its way"
         4 => "Delivered"
-        5 => "\"Standard\" is $$5 \\ {free} over $$50"
+        5 => "\"Standard\" shipping is $$5"
         6 => "Your order"
         _ => ""
     }
@@ -112,7 +112,7 @@ priv fn text_fr(position: u64) -> str {
         2 => "On prépare votre commande"
         3 => "Votre commande est en route"
         4 => "Livrée"
-        5 => "« Standard » : 5 $$ \\ {gratuit} dès 50 $$"
+        5 => "La livraison « standard » coûte 5 $$"
         6 => "Votre commande"
         _ => ""
     }

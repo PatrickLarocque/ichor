@@ -49,6 +49,14 @@ test "a message is read back as it was written" {
     }
 }
 
+test "a text means the same once it is quoted in Blood" {
+    verify.property(seed: 8, trials: 500) { mut tape =>
+        let text = std.text.join([LETTERS[tape.pick(14)].clone() for _ in 0..tape.pick(8)], "\n")
+        let read: str = std.json.decode(quoted(text).replace("$$$$", "$$")) catch { std.json.Bad { .. } => return false }
+        read == text
+    }
+}
+
 test "json and msg files make the same code" {
     verify.property(seed: 2, trials: 500) { mut tape =>
         let pieces = [any_pieces(mut tape) for _ in 0..3]

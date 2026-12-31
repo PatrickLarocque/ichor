@@ -12,7 +12,7 @@ pay = Payer {$total :example.Cents}
 [order]
 title = Votre commande
 thanks = Merci, {$name} !
-terms = « Standard » : 5 $ \\ \{gratuit\} dès 50 $
+terms = La livraison « standard » coûte 5 $
 
 # Où en est le colis.
 status = .input {$status :example.Status} .match $status

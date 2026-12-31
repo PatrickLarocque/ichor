@@ -12,7 +12,7 @@ pub fn Locale.preferred(preferences: str) -> Option<Locale> { ichor.closest(LOCA
 
 @inline
 pub fn Locale.texts(locale: Locale) -> ichor.Texts<Locale> {
-    let shape = 6044947061155269430u64
+    let shape = 16302968185251384654u64
     match locale { .En => ichor.Texts { locale, shape, whole: [text_en(position) for position in 0..2], parts: [part_en(position).to_owned() for position in 0..4] }, .Fr => ichor.Texts { locale, shape, whole: [text_fr(position) for position in 0..2], parts: [part_fr(position).to_owned() for position in 0..4] } }
 }
 

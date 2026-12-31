@@ -1,7 +1,7 @@
 namespace ichor
 
 pub fn add_integer(mut text: str, number: i64, separator: str, family: Family, separates_four_digits: bool) {
-    let digits = number.abs().to_u64()
+    let digits = number.unsigned_abs()
     if number < 0 { text.push("-") }
     if digits < 1000 || digits < 10_000 && !separates_four_digits { text.push_u64(digits); return }
     add_groups(mut text, digits / 1000, if family == .Hindi { 100 } else { 1000 }, separator)

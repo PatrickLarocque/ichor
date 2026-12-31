@@ -6,7 +6,7 @@ priv struct Words { whole: Vec<str>, parts: Vec<str> }
 
 priv fn read_translation(tag: str, move entries: Vec<Entry>) -> Translation fails { Unreadable } {
     let numbers = numbers_of(tag) ?? fail Unreadable { why: "how `$tag` writes numbers is not known: add it to `numbers_of` in Ichor" }
-    entries.sort_by_key({ entry => (entry.group.clone(), entry.variant.clone()) })
+    entries.sort()
     let messages: Vec<Message> = []
     for at in 0..entries.len() {
         let Entry { key, group, variant, text } = entries[at]
@@ -18,10 +18,9 @@ priv fn read_translation(tag: str, move entries: Vec<Entry>) -> Translation fail
 }
 
 priv fn check_same(first: Translation, other: Translation) fails { Unreadable } {
-    let names = ["${entry.group}.${entry.variant}" for entry in other.entries]
     for at in 0..first.entries.len() {
         let Entry { key, group, variant, .. } = first.entries[at]
-        let same = names.find_index({ name => name == "$group.$variant" }) ?? fail Unreadable { why: "`${other.tag}` does not have `$key`" }
+        let same = other.entries.find_index({ entry => entry.group == group && entry.variant == variant }) ?? fail Unreadable { why: "`${other.tag}` does not have `$key`" }
         for value in first.messages[at].values {
             if !other.messages[same].values.contains(value) { fail Unreadable { why: "`$key` takes `${value.name}: ${value.ty}` in `${first.tag}` and not in `${other.tag}`" } }
         }
@@ -29,7 +28,7 @@ priv fn check_same(first: Translation, other: Translation) fails { Unreadable } 
 }
 
 priv fn quoted(text: str) -> str {
-    "\"${text.replace("\\", "\\\\").replace("\"", "\\\"").replace("$$", "$$$$").replace("\n", "\\n")}\""
+    std.text.fmt_quoted(text).replace("$$", "$$$$")
 }
 
 priv fn write_text(form: Form, message: Message, mut words: Words) -> str {
@@ -73,7 +72,7 @@ priv fn write_message(message: Message, mut words: Words) -> str {
 }
 
 priv fn by_locale(translations: Vec<Translation>, codes: Vec<str>) -> str {
-    if !codes.any({ code => code != codes[0] }) { return codes[0].clone() }
+    if codes.all({ code => code == codes[0] }) { return codes[0].clone() }
     "match Internationalization.locale() { ${std.text.join([".${variant_name(translations[at].tag)} => ${codes[at]}" for at in 0..codes.len()], ", ")} }"
 }
 
@@ -90,10 +89,10 @@ priv fn write_enums(translations: Vec<Translation>, mut words: Vec<Words>) -> st
             for _ in own.parts.len()..parts { own.parts.push("") }
         }
         let values = translations[0].messages[at].values.clone()
-        let fields = std.text.join(["${value.name}: ${value.ty}" for value in values], ", ")
-        let names = std.text.join([value.name.clone() for value in values], ", ")
-        variants.push("    $variant${if values.is_empty() { "" } else { " { $fields }" }}\n")
-        arms.push("        .$variant${if values.is_empty() { "" } else { " { $names }" }} => ${by_locale(translations, codes)}\n")
+        let fields = if values.is_empty() { "" } else { " { ${std.text.join(["${value.name}: ${value.ty}" for value in values], ", ")} }" }
+        let names = if values.is_empty() { "" } else { " { ${std.text.join([value.name.clone() for value in values], ", ")} }" }
+        variants.push("    $variant$fields\n")
+        arms.push("        .$variant$names => ${by_locale(translations, codes)}\n")
         if at + 1 < entries.len() && entries[at + 1].group == group { continue }
         code.push("\npub enum $group {\n$variants}\n\npub fn $group.t(message: $group) -> str needs { Internationalization } {\n    match message {\n$arms    }\n}\n")
         variants = ""
@@ -103,7 +102,7 @@ priv fn write_enums(translations: Vec<Translation>, mut words: Vec<Words>) -> st
 }
 
 priv fn write_numbers(translations: Vec<Translation>) -> str {
-    let written = ["ichor.add_integer(mut text, number, ${quoted(numbers.separator)}, .${variant_name(numbers.family.name())}, ${numbers.separates_four_digits})" for numbers in [translation.numbers.clone() for translation in translations]]
+    let written = ["ichor.add_integer(mut text, number, ${quoted(translation.numbers.separator)}, .${variant_name(translation.numbers.family.name())}, ${translation.numbers.separates_four_digits})" for translation in translations]
     let plurals = ["ichor.category(number, .${variant_name(translation.numbers.family.name())})" for translation in translations]
     "\npriv fn add_integer(mut text: str, number: i64) needs { Internationalization } { ${by_locale(translations, written)} }\npriv fn category(number: i64) -> ichor.Category needs { Internationalization } { ${by_locale(translations, plurals)} }\n"
 }
@@ -112,18 +111,12 @@ priv fn write_words(name: str, ty: str, words: Vec<str>) -> str {
     "\npriv fn $name(position: u64) -> $ty {\n    match position {\n${std.text.join(["        $at => ${quoted(words[at])}\n" for at in 0..words.len()], "")}        _ => \"\"\n    }\n}\n"
 }
 
-priv fn shape_of(code: str) -> u64 {
-    let shape = 5381u64
-    for at in 0..code.len() { shape = shape.wrapping_mul(33) ^ code.byte(at).to_u64() }
-    shape
-}
-
 priv fn with_mistake(written: str, why: str) -> str {
     "${written.split("\npriv const MISTAKE")[0]}\npriv const MISTAKE: () = ${quoted(why)}\n"
 }
 
 priv fn write_file(namespace_name: str, translations: Vec<Translation>) -> str fails { Unreadable } {
-    for other in translations { check_same(translations[0], other)?; check_same(other, translations[0])? }
+    for other in translations[1..] { check_same(translations[0], other)?; check_same(other, translations[0])? }
     let words = [Words { whole: [], parts: [] } for _ in translations]
     let enums = write_enums(translations, mut words)
     let numbers = if enums.contains("add_integer(") || enums.contains("category(") { write_numbers(translations) } else { "" }
@@ -148,7 +141,7 @@ pub fn Locale.preferred(preferences: str) -> Option<Locale> { ichor.closest(LOCA
 
 @inline
 pub fn Locale.texts(locale: Locale) -> ichor.Texts<Locale> {
-    let shape = ${shape_of(enums)}u64
+    let shape = ${std.hash.fnv1a(enums)}u64
     match locale { ${std.text.join(texts, ", ")} }
 }
 

@@ -1,6 +1,6 @@
 namespace generator
 
-priv fn read_msg(text: str, tag: str, default_group: str) -> Vec<Entry> fails { Unreadable } {
+priv fn read_msg(text: str, default_group: str) -> Vec<Entry> fails { Unreadable } {
     let entries: Vec<Entry> = []
     let outer: Option<u64> = .None
     let section = ""
@@ -19,7 +19,7 @@ priv fn read_msg(text: str, tag: str, default_group: str) -> Vec<Entry> fails { 
             let pair = words.split_once("=") ?? fail Unreadable { why: "`$words` is not `key = message`" }
             let key = "$section${pair.before.trim()}"
             let path = (if key.contains(".") { key.clone() } else { "$default_group.$key" }).rsplit_once(".") ?? continue
-            entries.push(Entry { tag: tag.clone(), key, group: variant_name(path.before), variant: variant_name(path.after), text: pair.after.trim() })
+            entries.push(Entry { key, group: variant_name(path.before), variant: variant_name(path.after), text: pair.after.trim() })
         }
     }
     entries

@@ -52,10 +52,13 @@ test "the first preference that is spoken is chosen, whatever its case, region o
 
 test "a number keeps its digits, and only its first group is short" {
     verify.property(seed: 4, trials: 1000) { mut tape =>
+        tape.bias_edges = true
         let number = tape.draw<i64>()
+        let family: Family = if tape.bool() { .Hindi } else { .English }
+        let form = category(number, family)
         let written = ""
-        add_integer(mut written, number, ",", if tape.bool() { .Hindi } else { .English }, tape.bool())
+        add_integer(mut written, number, ",", family, tape.bool())
         let groups = written.split(",")
-        written.replace(",", "") == "$number" && (groups.len() == 1 || groups[groups.len() - 1].len() == 3)
+        (form == .One || form == .Other) && written.replace(",", "") == "$number" && (groups.len() == 1 || groups[groups.len() - 1].len() == 3)
     }
 }

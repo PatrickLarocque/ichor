@@ -41,7 +41,7 @@ priv fn Reader.take_until(mut reader: Reader, ends: |u8| -> bool) -> str {
     reader.text[start..reader.at].clone()
 }
 
-priv fn Reader.skip_space(mut reader: Reader) { let _ = reader.take_until({ byte => byte > ' ' }) }
+priv fn Reader.skip_space(mut reader: Reader) { reader.at = std.text.skip_bytes(reader.text, reader.at, { byte => byte <= ' ' }) }
 
 priv fn Reader.name(mut reader: Reader) -> str fails { Unreadable } {
     let name = reader.take_until(ends_name)
@@ -94,12 +94,12 @@ priv fn Reader.pieces(mut reader: Reader, end: str) -> Vec<Piece> fails { Unread
     pieces
 }
 
-priv fn Reader.form(mut reader: Reader, keys: Vec<str>) fails { Unreadable } {
+priv fn Reader.form(mut reader: Reader, move keys: Vec<str>) fails { Unreadable } {
     reader.expect("{{")?
     let pieces = reader.pieces("}}")?
     reader.expect("}}")?
     reader.skip_space()
-    reader.message.forms.push(Form { keys: keys.clone(), pieces })
+    reader.message.forms.push(Form { keys, pieces })
 }
 
 priv fn Reader.match_forms(mut reader: Reader) fails { Unreadable } {
@@ -147,15 +147,14 @@ priv fn read_message(text: str, family: ichor.Family) -> Message fails { Unreada
     for value in mut reader.message.values { if value.ty.is_empty() { value.ty = "str" } }
     for at in 0..reader.message.selectors.len() {
         let name = reader.message.selectors[at].clone()
-        if type_of(reader.message, name) == "i64" && !reader.message.forms.any({ form => form.keys[at] == "*" }) { fail Unreadable { why: "`.match $name` needs a `*`, for every other number" } }
-    }
-    for form in reader.message.forms {
-        for at in 0..form.keys.len() {
+        let is_number = type_of(reader.message, name) == "i64"
+        if is_number && !reader.message.forms.any({ form => form.keys[at] == "*" }) { fail Unreadable { why: "`.match $name` needs a `*`, for every other number" } }
+        for form in reader.message.forms {
             let key = form.keys[at].clone()
             let number: Option<i64> = try { std.text.parse_i64(key)? }
             if key != "*" && number.is_none() && !is_name(variant_name(key)) { fail Unreadable { why: "`$key` is not a number, a plural form or a variant" } }
             let category = category_of(key) ?? continue
-            if type_of(reader.message, reader.message.selectors[at]) == "i64" && !has_category(family, category) { fail Unreadable { why: "this language has no `${form.keys[at]}`" } }
+            if is_number && !has_category(family, category) { fail Unreadable { why: "this language has no `$key`" } }
         }
     }
     reader.message

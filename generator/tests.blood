@@ -43,7 +43,7 @@ priv fn generated(files: Vec<(str, str)>) -> str {
 test "a message is read back as it was written" {
     verify.property(seed: 1, trials: 1000) { mut tape =>
         let drawn = any_message(mut tape, "m", any_types(mut tape))
-        let entry = (read_msg(drawn.as_msg(), "en", "cart") catch { Unreadable { .. } => return false })[0].clone()
+        let entry = (read_msg(drawn.as_msg(), "cart") catch { Unreadable { .. } => return false })[0].clone()
         let read = read_message(entry.text, .English) catch { Unreadable { .. } => return false }
         [form.pieces.clone() for form in read.forms] == [form.pieces.clone() for form in drawn.forms]
     }
@@ -115,14 +115,14 @@ test "every locale has a text at every position" {
     }
 }
 
-test "the order of the texts does not matter" {
+test "the order of the texts does not matter, and every number has one" {
     verify.property(seed: 6, trials: 300) { mut tape =>
         let forms = ["$keys {{$keys}} " for keys in ["0 0", "0 one", "0 *", "one 0", "one one", "one *", "* 0", "* one", "* *"]]
         let turned = forms.clone()
         for at in 1..turned.len() { turned.swap(at, tape.pick(at + 1)) }
         let start = "m = .input {$$a :integer} .input {$$b :integer} .match $$a $$b "
         let code = generated([("cart.en.msg", "$start${std.text.join(forms, "")}")])
-        code.contains("pub enum Cart") && code == generated([("cart.en.msg", "$start${std.text.join(turned, "")}")])
+        code.contains("pub enum Cart") && code == generated([("cart.en.msg", "$start${std.text.join(turned, "")}")]) && generated([("cart.en.msg", "$start${std.text.join(forms[0..6], "")}")]).contains("`.match a` needs a `*`")
     }
 }
 

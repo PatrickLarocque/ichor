@@ -1,31 +1,36 @@
 namespace generator
 
-priv struct Entry { tag: str, key: str, group: str, variant: str, text: str }
+@derive(Eq, Ord)
+priv struct Entry { group: str, variant: str, key: str, text: str }
 
 priv struct Source { file: str, text: str }
 
-priv fn read_source(source: Source, tag: str) -> Vec<Entry> fails { Unreadable } {
+priv fn tag_of(source: Source) -> str {
+    let parts = source.file.split(".")
+    parts[parts.len() - 2].replace("_", "-")
+}
+
+priv fn read_source(source: Source) -> Vec<Entry> fails { Unreadable } {
     let parts = source.file.split(".")
     let group = if parts.len() == 2 { "messages" } else { parts[0].clone() }
-    if source.file.ends_with(".json") { read_json(source.text, tag, group)? } else { read_msg(source.text, tag, group)? }
+    if source.file.ends_with(".json") { read_json(source.text, group)? } else { read_msg(source.text, group)? }
 }
 
 priv fn write_sources(namespace_name: str, sources: Vec<Source>) -> str fails { Unreadable } {
-    let tags: Vec<str> = []
-    let entries: Vec<Entry> = []
+    if sources.is_empty() { fail Unreadable { why: "there are no `.msg` or `.json` files" } }
+    let locales: Map<str, Vec<Entry>> = Map.new()
     for source in sources {
-        let parts = source.file.split(".")
-        let tag = parts[parts.len() - 2].replace("_", "-")
-        entries.append_cloned(read_source(source, tag) catch { Unreadable { why } => fail Unreadable { why: "${source.file}: $why" } })
-        if !tags.contains(tag) { tags.push(tag) }
+        let entries = read_source(source) catch { Unreadable { why } => fail Unreadable { why: "${source.file}: $why" } }
+        let at = locales.ensure(tag_of(source), [])
+        for entry in entries { locales.push_at(at, entry.clone()) }
     }
-    if tags.is_empty() { fail Unreadable { why: "there are no `.msg` or `.json` files" } }
+    let tags = locales.keys()
     tags.sort()
-    write_file(namespace_name, [read_translation(tag, entries.filter({ entry => entry.tag == tag }))? for tag in tags])?
+    write_file(namespace_name, [read_translation(tag, locales.remove(tag) ?? [])? for tag in tags])?
 }
 
 priv fn is_name(text: str) -> bool {
-    !text.is_empty() && std.text.is_ascii_alpha(text.byte(0)) && std.text.find_byte_from(text, 0, { byte => !(std.text.is_ascii_alpha(byte) || byte >= '0' && byte <= '9' || byte == '_') }).is_none()
+    !text.is_empty() && std.text.is_ascii_alpha(text.byte(0)) && std.text.skip_bytes(text, 1, { byte => std.text.is_ascii_alnum(byte) || byte == '_' }) == text.len()
 }
 
 priv fn variant_name(key: str) -> str {

@@ -1,0 +1,52 @@
+namespace cldr
+
+@derive(Eq, std.Hash)
+struct Rule { category: str, forms: str }
+
+// CLDR gives each plural form as a condition and samples, such as `n % 10 = 2..4 and v = 0 @integer 2~4, 22~24`.
+// A form without an `@integer` sample is only for fractions, which Ichor does not write.
+fn write_rule(conditions: Map<str, str>) -> Rule {
+    let forms: Vec<str> = []
+    let checks: Vec<str> = []
+    for form in ["zero", "one", "two", "few", "many", "other"] {
+        let rule = conditions.get_cloned("pluralRule-count-$form") ?? continue
+        if !rule.contains("@integer") { continue }
+        let name = ".${capitalized(form)}"
+        checks.push("if ${write_condition(rule.split("@")[0].trim())} { $name } else ")
+        forms.push(name)
+    }
+    // The conditions of a language cover every whole number, so the last form needs no check.
+    let _ = checks.try_pop()
+    let last = forms[forms.len() - 1]
+    let category = if checks.is_empty() { last.clone() } else { "${std.text.join(checks, "")}{ $last }" }
+    Rule { category, forms: std.text.join(forms, " | ") }
+}
+
+fn write_condition(condition: str) -> str {
+    let choices: Vec<str> = []
+    for choice in condition.split(" or ") {
+        let checks = [write_check(check) for check in choice.split(" and ")]
+        checks.retain({ check => check != "true" })
+        if !checks.contains("false") { choices.push(std.text.join(checks, " && ")) }
+    }
+    std.text.join(choices, " || ")
+}
+
+// In a whole number, CLDR's `n` and `i` are the number, and its other letters are 0.
+fn write_check(check: str) -> str {
+    let is_negative = check.contains("!=")
+    let pair = check.replace("!=", "=").split_once(" = ") ?? std.text.Pair { before: "", after: "" }
+    let number = pair.before.replace("i", "n")
+    let ranges = pair.after.split(",")
+    if !number.starts_with("n") {
+        let allows_zero = ranges.any({ range => range == "0" || range.starts_with("0..") })
+        return "${allows_zero != is_negative}"
+    }
+    let matches = std.text.join([write_range(number, range) for range in ranges], " || ")
+    if is_negative { "!($matches)" } else if ranges.len() > 1 { "($matches)" } else { matches }
+}
+
+fn write_range(number: str, range: str) -> str {
+    let ends = range.split_once("..") ?? return "$number == $range"
+    "$number >= ${ends.before} && $number <= ${ends.after}"
+}

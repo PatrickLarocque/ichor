@@ -1,17 +1,24 @@
 namespace ichor
 
-pub fn add_integer(mut text: str, number: i64, separator: str, family: Family, separates_four_digits: bool) {
-    let digits = number.unsigned_abs()
-    if number < 0 { text.push("-") }
-    if digits < 1000 || digits < 10_000 && !separates_four_digits { text.push_u64(digits); return }
-    add_groups(mut text, digits / 1000, if family == .Hindi { 100 } else { 1000 }, separator)
-    text.push(separator)
-    text.push_u64_pad_start(digits % 1000, 3, std.text.Char('0'))
+// The last three digits are a group of their own. The digits before them come in groups of `group_size`.
+@derive(Copy, Eq)
+pub struct NumberFormat {
+    pub separator: std.text.Char
+    pub group_size: u64
+    pub min_digits: u64
 }
 
-priv fn add_groups(mut text: str, digits: u64, size: u64, separator: str) {
-    if digits < size { text.push_u64(digits); return }
-    add_groups(mut text, digits / size, size, separator)
-    text.push(separator)
-    text.push_u64_pad_start(digits % size, if size == 100 { 2 } else { 3 }, std.text.Char('0'))
+pub fn LocaleRules.integer(rules: LocaleRules, number: i64) -> str {
+    let NumberFormat { separator, group_size, min_digits } = rules.numbers
+    let text = if number < 0 { "-" } else { "" }
+    let digits = std.text.show(number.unsigned_abs())
+    let digits_left = digits.len()
+    for digit in digits.chars() {
+        let is_first = digits_left == digits.len()
+        let starts_group = digits_left >= 3 && (digits_left - 3) % group_size == 0
+        if starts_group && !is_first && digits.len() >= min_digits { text.push_char(separator) }
+        text.push_char(digit)
+        digits_left -= 1
+    }
+    text
 }

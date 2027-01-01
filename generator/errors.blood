@@ -1,0 +1,48 @@
+namespace generator
+
+enum GeneratorError {
+    InFile { file: str, error: Box<GeneratorError> }
+    InMessage { key: str, error: Box<GeneratorError> }
+    MissingNamespace
+    MissingFiles
+    UnknownLanguage { tag: str }
+    InvalidName { name: str }
+    DuplicateMessage { key: str }
+    MissingMessage { message: str, tag: str, other_tag: str }
+    InvalidJson { reason: str }
+    InvalidJsonFile
+    InvalidJsonMessage
+    InvalidLine { line: str }
+    UnexpectedText { expected: str, found: str }
+    UnescapedCharacter
+    UnknownType { name: str }
+    ConflictingTypes { value: str, first: ValueType, second: ValueType }
+    InvalidNumberKey { key: str }
+    DuplicateKeys
+    MissingFallback
+}
+
+fn GeneratorError.message(error: GeneratorError) -> str {
+    match error {
+        .InFile { file, error: inner } => "$file: ${inner.view().message()}"
+        .InMessage { key, error: inner } => "`$key`: ${inner.view().message()}"
+        .MissingNamespace => "the folder needs a Blood file of your own, which says the `namespace`"
+        .MissingFiles => "the folder has no `.msg` or `.json` files"
+        .UnknownLanguage { tag } => "Ichor does not know the language `$tag`"
+        .InvalidName { name } => "`$name` is not a name: start with a letter from a to z, then use letters, digits and `_`"
+        .DuplicateMessage { key } => "there are two messages `$key`"
+        .MissingMessage { message, tag, other_tag } => "`$tag` does not have `$message`, which `$other_tag` has"
+        .InvalidJson { reason } => reason.clone()
+        .InvalidJsonFile => "a file must be an object of sections and messages"
+        .InvalidJsonMessage => "a message must be a text, or an object of texts with a `match`"
+        .InvalidLine { line } => "`$line` is not `key = message`"
+        .UnexpectedText { expected, found: "" } => "$expected is missing at the end"
+        .UnexpectedText { expected, found } => "$expected is missing before `$found`"
+        .UnescapedCharacter => r"write `{`, `}`, `|` and `\` in a text as `\{`, `\}`, `\|` and `\\`"
+        .UnknownType { name } => "`:$name` is not a type: use `:string`, `:integer` or your own, such as `:shop.Price`"
+        .ConflictingTypes { value, first, second } => "`$value` is both `${first.code()}` and `${second.code()}`"
+        .InvalidNumberKey { key } => "`$key` is not a number, a plural form of this language or `*`"
+        .DuplicateKeys => "`match` has two texts for the same keys"
+        .MissingFallback => "`match` needs a text for everything else, with a `*` for each number or text"
+    }
+}

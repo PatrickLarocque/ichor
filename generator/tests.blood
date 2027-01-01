@@ -1,137 +1,161 @@
 namespace generator
 
-const LETTERS: [str; 14] = ["a", "é", " ", "\"", "$$", "\\", "{", "}", "|", "=", "#", ".", "*", "]"]
-const TYPES: [str; 3] = ["string", "integer", "shop.Price"]
+const MARKS: [str; 21] = [
+    "{", "}", "{{", "}}", "$$", ":", ".match", ".input", "*", "\\", " "
+    "\n", "=", "[", "]", "n", "integer", "\"", ",", "one", "é"
+]
 
-priv struct Drawn { key: str, forms: Vec<Form>, types: Vec<str> }
-
-priv fn any_types(mut tape: std.Tape) -> Vec<str> { ["integer", TYPES[tape.pick(3)].clone(), TYPES[tape.pick(3)].clone()] }
-
-priv fn any_message(mut tape: std.Tape, key: str, types: Vec<str>) -> Drawn {
-    let keys: Vec<str> = if tape.bool() { [own.clone() for own in ["one", "7", "0", "*"] if own == "*" || tape.bool()] } else { [""] }
-    Drawn { key: key.clone(), forms: [Form { keys: [own.clone()], pieces: any_pieces(mut tape) } for own in keys], types: types.clone() }
+fn any_text(mut tape: std.Tape) -> str {
+    std.text.join([MARKS[tape.pick(MARKS.len())].clone() for _ in 0..tape.pick(16)], "")
 }
 
-priv fn any_pieces(mut tape: std.Tape) -> Vec<Piece> {
-    let pieces: Vec<Piece> = []
-    for _ in 0..tape.pick(4) {
-        pieces.push(.Words(std.text.join([LETTERS[tape.pick(14)].clone() for _ in 0..tape.pick(5) + 1], "")))
-        pieces.push(.Value("v${tape.pick(3)}"))
-    }
-    if tape.bool() { pieces.truncate(std.num.max(pieces.len(), 1) - 1) }
-    pieces
+fn escaped(text: str) -> str { text.replace(r"\", r"\\").replace("{", r"\{").replace("}", r"\}") }
+
+fn source(file: str, text: str) -> Source { Source.new(file, text.clone()) }
+
+fn code_or_error(sources: Vec<Source>) -> str {
+    generate("shop", sources) catch { error => error.message() }
 }
 
-priv fn written(pieces: Vec<Piece>) -> str {
-    std.text.join([match piece {
-        .Words(words) => words.replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}")
-        .Value(name) => "{$$$name}"
-    } for piece in pieces], "")
-}
+fn is_code(text: str) -> bool { text.contains("pub enum Locale") }
 
-priv fn Drawn.inputs(drawn: Drawn) -> str { std.text.join([".input {$$v$at :${drawn.types[at]}} " for at in 0..3], "") }
-
-priv fn Drawn.as_msg(drawn: Drawn) -> str {
-    let forms = std.text.join(["${form.keys[0]} {{${written(form.pieces)}}}" for form in drawn.forms], "\n    ")
-    "${drawn.key} = ${drawn.inputs()}${if drawn.forms[0].keys[0].is_empty() { "" } else { ".match $$v0 " }}$forms\n"
-}
-
-priv fn generated(files: Vec<(str, str)>) -> str {
-    write_sources("shop", [Source { file: file.clone(), text: text.clone() } for (file, text) in files]) catch { Unreadable { why } => why }
-}
-
-test "a message is read back as it was written" {
+test "a message is read as it was written" {
     verify.property(seed: 1, trials: 1000) { mut tape =>
-        let drawn = any_message(mut tape, "m", any_types(mut tape))
-        let entry = (read_msg(drawn.as_msg(), "cart") catch { Unreadable { .. } => return false })[0].clone()
-        let read = read_message(entry.text, .English) catch { Unreadable { .. } => return false }
-        [form.pieces.clone() for form in read.forms] == [form.pieces.clone() for form in drawn.forms]
+        let (before, after) = ("a${any_text(mut tape)}", "b${any_text(mut tape)}")
+        let text = "${escaped(before)}{$$name}${escaped(after)}"
+        let read = try read_message(text, ichor.rules_for("en"))
+        let pieces: Vec<Piece> = [.Text(before), .Value("name"), .Text(after)]
+        read is .Ok(message) && message.forms[0].pieces == pieces
     }
 }
 
 test "a text means the same once it is quoted in Blood" {
-    verify.property(seed: 8, trials: 500) { mut tape =>
-        let text = std.text.join([LETTERS[tape.pick(14)].clone() for _ in 0..tape.pick(8)], "\n")
-        let read: str = std.json.decode(quoted(text).replace("$$$$", "$$")) catch { std.json.Bad { .. } => return false }
-        read == text
+    verify.property(seed: 2, trials: 500) { mut tape =>
+        let text = any_text(mut tape)
+        let read: Option<str> = try { std.json.decode(quoted(text).replace("$$$$", "$$"))? }
+        read == .Some(text)
+    }
+}
+
+test "any text is read or refused" {
+    verify.property(seed: 3, trials: 3000) { mut tape =>
+        let text = any_text(mut tape)
+        !code_or_error([source("en.msg", text)]).is_empty()
+            && !code_or_error([source("en.msg", "m = $text")]).is_empty()
+            && !code_or_error([source("en.json", text)]).is_empty()
+    }
+}
+
+test "only the last error stays in the generated file" {
+    verify.property(seed: 4, trials: 200) { mut tape =>
+        let first = GeneratorError.InvalidLine { line: any_text(mut tape) }
+        let last = GeneratorError.InvalidLine { line: any_text(mut tape) }
+        with_error(with_error("namespace shop\n", first), last) == with_error("namespace shop\n", last)
     }
 }
 
 test "json and msg files make the same code" {
-    verify.property(seed: 2, trials: 500) { mut tape =>
-        let pieces = [any_pieces(mut tape) for _ in 0..3]
-        let one = "{$$v0 :integer} {$$v1} {$$v2} "
-        let texts = ["$one${written(own)}" for own in pieces]
-        let forms = std.text.join(["\"${["0", "one", "*"][at]}\": ${std.json.encode(texts[at])}" for at in 0..3], ", ")
-        let msg = "m = .input {$$v0 :integer} .match $$v0 0 {{${texts[0]}}} one {{${texts[1]}}} * {{${texts[2]}}}"
-        let code = generated([("cart.en.msg", msg)])
-        code.contains("pub enum Cart") && code == generated([("en.json", "{ \"cart\": { \"m\": { \"match\": \"$$v0 :integer\", $forms } } }")])
-    }
-}
-
-test "locales must have the same messages, with the same values" {
-    verify.property(seed: 3, trials: 500) { mut tape =>
-        let messages = [any_message(mut tape, "m$at", any_types(mut tape)) for at in 0..3]
-        let french = std.text.join([message.as_msg() for message in messages], "")
-        let changed = tape.pick(3)
-        let key = messages[changed].key.clone()
-        let line = messages[changed].as_msg()
-        let other = match tape.pick(3) {
-            0 => ""
-            1 => line.replace(".input {$$v0 :integer}", ".input {$$v0 :shop.Count}")
-            _ => "$key = {{}}\n"
+    let msg = """
+    [cart]
+    title = Your cart
+    items = .match $$count :integer
+        0   {{Empty}}
+        one {{{$$count} item}}
+        *   {{{$$count} items}}
+    """
+    let json = r#"{
+        "cart": {
+            "title": "Your cart",
+            "items": {
+                "match": "$count :integer",
+                "0": "Empty",
+                "one": "{$count} item",
+                "*": "{$count} items"
+            }
         }
-        let why = generated([("cart.fr.msg", french.clone()), ("cart.en.msg", french.replace(line, other))])
-        generated([("cart.fr.msg", french.clone()), ("cart.en.msg", french)]).contains("pub enum Locale { En, Fr }") && why.contains("`$key`") && !why.contains("pub enum")
+    }"#
+    let code = code_or_error([source("en.msg", msg)])
+    assert is_code(code)
+    assert code.replace("en.msg", "en.json") == code_or_error([source("en.json", json)])
+}
+
+test "an indented line continues the message above it" {
+    assert read_msg("title = Your\n    cart\nbye = Bye")? == [("title", "Your\ncart"), ("bye", "Bye")]
+    assert code_or_error([source("en.msg", "  title = Cart\n  bye = Bye")]).contains("is not `key = message`")
+}
+
+test "the order of the texts does not matter" {
+    let sorted = code_or_error([source("en.msg", r"m = .match $n :integer 0 {{a}} 7 {{b}} one {{c}} * {{d}}")])
+    let mixed = code_or_error([source("en.msg", r"m = .match $n :integer * {{d}} one {{c}} 7 {{b}} 0 {{a}}")])
+    assert is_code(sorted)
+    assert sorted == mixed
+}
+
+test "a value may get its type after its first use" {
+    assert code_or_error([source("en.msg", r"m = {$n} of {$n :integer}")]).contains("M { n: i64 }")
+}
+
+test "a locale with fewer plural forms still has a text at every position" {
+    let english = """
+    items = .match $$n :integer one {{item}} * {{items}}
+    title = Cart
+    """
+    let japanese = """
+    items = .match $$n :integer * {{items}}
+    title = Cart
+    """
+    let locales = read_locales([source("en.msg", english), source("ja.msg", japanese)])?
+    let _ = write_messages(mut locales)
+    assert locales[0].texts == ["item", "items", "Cart"]
+    assert locales[1].texts == ["items", "", "Cart"]
+}
+
+test "an invalid message is refused with the reason" {
+    let examples = [
+        (r"hello", "`hello` is not `key = message`")
+        (r"1m = a", "`1m` is not a name")
+        (r"m = {$1n}", "`1n` is not a name")
+        (r"m = {$n", "`}` is missing at the end")
+        (r"m = .input {$n} a", "`{{` is missing before `a`")
+        (r"m = a } b", "write `{`, `}`")
+        (r"m = a \n b", "write `{`, `}`")
+        (r"m = {$n :date}", "`:date` is not a type")
+        (r"m = {$n :integer} {$n :string}", "`n` is both `i64` and `str`")
+        (r"m = .match $n :integer one {{a}}", "a text for everything else")
+        (r"m = .match $a :integer $b :integer 0 * {{a}} * 0 {{b}}", "a text for everything else")
+        (r"m = .match $n :integer one {{a}} one {{b}} * {{c}}", "two texts for the same keys")
+        (r"m = .match $s :shop.Status $n :integer new * {{a}} old 0 {{b}}", "a text for everything else")
+        (r"m = .match $n :integer 1 2 {{a}} * {{b}}", "`{{` is missing before `2")
+        (r"m = .match $a :integer $b :integer 1 {{a}} * * {{b}}", "a key is missing before `{{a}}")
+        (r"m = .match $n :integer few {{a}} * {{b}}", "`few` is not a number, a plural form")
+    ]
+    for (text, reason) in examples {
+        let error = code_or_error([source("en.msg", text)])
+        assert "$text: $error".contains(reason)
     }
 }
 
-test "any text at all is read or refused" {
-    verify.property(seed: 4, trials: 3000) { mut tape =>
-        let marks = ["{", "}", "{{", "}}", "$$", ":", ".match", ".input", "*", "\\", " ", "\n", "=", "[", "]", "n", "integer", "\"", ",", "one", "é"]
-        let text = std.text.join([marks[tape.pick(marks.len())].clone() for _ in 0..tape.pick(16)], "")
-        let message = any_message(mut tape, "m", any_types(mut tape)).as_msg()
-        let words = message.split(" ")
-        let lost = tape.pick(words.len())
-        let damaged = std.text.join([words[at].clone() for at in 0..words.len() if at != lost], " ")
-        [("en.msg", damaged), ("en.msg", text.clone()), ("en.json", text.clone()), ("en.msg", "m = $text")].all({ file => !generated([file.clone()]).is_empty() })
+test "every locale must have the same messages with the same values" {
+    let examples = [
+        ("", "`fr` does not have `Messages.Hello { name: str }`, which `en` has")
+        (r"hello = Salut", "`fr` does not have `Messages.Hello { name: str }`, which `en` has")
+        (r"hello = Salut {$name :integer}", "`fr` does not have `Messages.Hello { name: str }`, which `en` has")
+        ("hello = Salut {$$name}\nbye = Salut", "`en` does not have `Messages.Bye`, which `fr` has")
+    ]
+    for (french, reason) in examples {
+        let error = code_or_error([source("en.msg", r"hello = Hello {$name}"), source("fr.msg", french)])
+        assert "$french: $error".contains(reason)
     }
 }
 
-test "only the last mistake stays in the generated file" {
-    verify.property(seed: 5, trials: 200) { mut tape =>
-        let (first, last) = (written(any_pieces(mut tape)), written(any_pieces(mut tape)))
-        with_mistake(with_mistake("namespace shop\n", first), last) == with_mistake("namespace shop\n", last)
-    }
-}
-
-test "every locale has a text at every position" {
-    verify.property(seed: 7, trials: 300) { mut tape =>
-        let types = any_types(mut tape)
-        let files = [("cart.$tag.msg", std.text.join([any_message(mut tape, "m$at", types).as_msg() for at in 0..3], "")) for tag in ["en", "fr"]]
-        let functions = generated(files).split("\npriv fn ")
-        let sizes = [function.split("\n").len() for function in functions[functions.len() - 4..functions.len()]]
-        sizes[0] == sizes[2] && sizes[1] == sizes[3]
-    }
-}
-
-test "the order of the texts does not matter, and every number has one" {
-    verify.property(seed: 6, trials: 300) { mut tape =>
-        let forms = ["$keys {{$keys}} " for keys in ["0 0", "0 one", "0 *", "one 0", "one one", "one *", "* 0", "* one", "* *"]]
-        let turned = forms.clone()
-        for at in 1..turned.len() { turned.swap(at, tape.pick(at + 1)) }
-        let start = "m = .input {$$a :integer} .input {$$b :integer} .match $$a $$b "
-        let code = generated([("cart.en.msg", "$start${std.text.join(forms, "")}")])
-        code.contains("pub enum Cart") && code == generated([("cart.en.msg", "$start${std.text.join(turned, "")}")]) && generated([("cart.en.msg", "$start${std.text.join([form.clone() for form in forms[0..6]], "")}")]).contains("`.match a` needs a `*`")
-    }
-}
-
-test "the code of each example is what its files give" {
+test "the generated files of the examples are up to date" {
     provide { std.sys.Host } {
-        for (format, name) in [("msg", "example"), ("json", "json_example")] {
-            let folder = if std.sys.Fs.exists("examples")? { "examples/$format" } else { "../examples/$format" }
-            let sources = [Source { file: "$tag.$format", text: std.sys.Fs.read_text("$folder/$tag.$format")? } for tag in ["en", "fr"]]
-            assert std.sys.Fs.read_text("$folder/$GENERATED_FILE")?.ends_with(write_sources(name, sources)?)
+        let examples = if std.sys.Fs.exists("examples")? { "examples" } else { "../examples" }
+        for (folder, name) in [("$examples/msg", "example"), ("$examples/json", "json_example")] {
+            let files = [entry.name.clone() for entry in std.sys.Fs.list(folder)? if !entry.name.ends_with(".blood")]
+            files.sort()
+            let sources = [Source.new(file, std.sys.Fs.read_text("$folder/$file")?) for file in files]
+            assert std.sys.Fs.read_text("$folder/$GENERATED_FILE")? == generate(name, sources)?
         }
     }
 }

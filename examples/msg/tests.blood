@@ -19,7 +19,8 @@ test "text that was fetched reads the same as text that was compiled in" {
     verify.property(seed: 1, trials: 500) { mut tape =>
         let (_, locale) = LOCALES[tape.pick(LOCALES.len())]
         let (kind, number) = (tape.pick(7), tape.pick(3_000))
-        let texts: ichor.Texts<Locale> = std.json.decode(std.json.encode(locale.texts())) catch { std.json.Bad { .. } => return false }
+        let received: Option<ichor.Texts<Locale>> = try { std.json.decode(std.json.encode(locale.texts()))? }
+        let texts = received ?? return false
         let compiled = provide { Internationalization.WithLocale(locale) } { message(kind, number) }
         let fetched = provide { Internationalization.WithTexts(texts) } { message(kind, number) }
         compiled == fetched
@@ -27,7 +28,23 @@ test "text that was fetched reads the same as text that was compiled in" {
 }
 
 test "the receipt in both languages" {
-    assert provide { Internationalization.WithLocale(.Fr) } { receipt("Vlad", 3) } == "Panier\n3 articles\nPayer 37,50 $$\nMerci, Vlad !\nVotre commande est en route"
-    assert provide { Internationalization.WithLocale(.En) } { receipt("Vlad", 1) } == "Cart\n1 item\nPay $$12.50\nThank you, Vlad!\nYour order is on its way"
-    assert provide { Internationalization.WithLocale(.En) } { Order.t(.Terms) } == "\"Standard\" shipping is $$5"
+    provide { Internationalization.WithLocale(.Fr) } {
+        assert receipt("Vlad", 3) == """
+        Panier
+        3 articles
+        Payer 37,50 $$
+        Merci, Vlad !
+        Votre commande est en route
+        """
+    }
+    provide { Internationalization.WithLocale(.En) } {
+        assert receipt("Vlad", 1) == """
+        Cart
+        1 item
+        Pay $$12.50
+        Thank you, Vlad!
+        Your order is on its way
+        """
+        assert Order.t(.Terms) == r#""Standard" shipping is $5"#
+    }
 }

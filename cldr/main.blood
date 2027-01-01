@@ -1,0 +1,57 @@
+namespace cldr
+
+@derive(std.Json)
+struct PluralsFile { supplemental: Supplemental }
+
+@derive(std.Json)
+struct Supplemental {
+    @std.Json(rename: "plurals-type-cardinal") plurals: Map<str, Map<str, str>>
+}
+
+@derive(std.Json)
+struct Package { version: str }
+
+@derive(std.Json)
+struct NumbersFile { main: Map<str, LocaleNumbers> }
+
+@derive(std.Json)
+struct LocaleNumbers { numbers: Numbers }
+
+pub fn main() fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.is_empty() {
+            std.sys.Stdio.eprintln("name the folder that has Unicode's cldr-core and cldr-numbers-full")
+            return
+        }
+        std.sys.Stdio.write_out(generate(args[0])?)?
+    }
+}
+
+fn generate(
+    folder: str,
+) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let package: Package = std.json.decode(std.sys.Fs.read_text("$folder/cldr-core/package.json")?)?
+    let plurals_text = std.sys.Fs.read_text("$folder/cldr-core/supplemental/plurals.json")?
+    let file: PluralsFile = std.json.decode(plurals_text)?
+    let plurals = file.supplemental.plurals
+    let rules: Map<str, Rule> = Map.new()
+    let numbers: Map<str, str> = Map.new()
+    let tags = [entry.name.clone() for entry in std.sys.Fs.list("$folder/cldr-numbers-full/main")?]
+    tags.sort()
+    for tag in tags {
+        let parts = tag.split("-")
+        let language = parts[0].clone()
+        let has_script_or_variant = parts.any({ part => part.len() > 3 })
+        if has_script_or_variant || !plurals.contains(language) { continue }
+        let text = std.sys.Fs.read_text("$folder/cldr-numbers-full/main/$tag/numbers.json")?
+        let file: NumbersFile = std.json.decode(text)?
+        for locale in file.main.values() {
+            let format = locale.numbers.write()
+            let usual = numbers.get_cloned(language) ?? ""
+            if format != usual { numbers.insert(tag.clone(), format) }
+        }
+        if plurals.get_cloned(tag) is .Some(conditions) { rules.insert(tag.clone(), write_rule(conditions)) }
+    }
+    write_table(package.version, rules, numbers)
+}

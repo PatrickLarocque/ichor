@@ -1,0 +1,28 @@
+namespace cldr
+
+@derive(std.Json)
+struct Numbers {
+    @std.Json(rename: "minimumGroupingDigits") min_digits_before_group: str
+    @std.Json(rename: "symbols-numberSystem-latn") symbols: Symbols
+    @std.Json(rename: "decimalFormats-numberSystem-latn") formats: Formats
+}
+
+@derive(std.Json)
+struct Symbols { group: str }
+
+@derive(std.Json)
+struct Formats { standard: str }
+
+fn Numbers.write(numbers: Numbers) -> str {
+    let groups = numbers.formats.standard.split(",")
+    let group_size = if groups.len() == 3 { groups[1].len() } else { 3 }
+    let min_digits = 3 + (std.text.parse_u64(numbers.min_digits_before_group) ?? 1)
+    let separator = "std.text.Char(${escaped(numbers.symbols.group)})"
+    "NumberFormat { separator: $separator, group_size: $group_size, min_digits: $min_digits }"
+}
+
+// Most separators are spaces or quotes, which cannot be told apart or need an escape, so each is written as its number.
+fn escaped(separator: str) -> str {
+    let scalar: u32 = std.text.decode_char(separator, 0).c
+    "'\\u{${std.text.fmt_hex_u64(scalar.to_u64(), 1)}}'"
+}

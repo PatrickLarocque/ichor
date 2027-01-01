@@ -38,8 +38,8 @@ A JSON file uses the MF2 syntax for values, and an object with `match` in place 
 }
 ```
 
-The `$schema` line is optional. With it, your editor completes the file and marks mistakes as you type. Ichor checks every
-file with or without it, and a mistake stops the Blood compile.
+The `$schema` line is optional. With it, your editor completes the file and marks errors as you type. Ichor checks every
+file with or without it, and an error stops the Blood compile.
 
 | Value | Type in Blood |
 | --- | --- |
@@ -89,6 +89,20 @@ let locales = ichor.Locales.start(Locale.Fr.texts())
 if !locales.activate(.En) { /* fetch std.json.encode(Locale.En.texts()) from your server */ }
 locales.load(received)
 provide { Internationalization.WithTexts(locales.texts()) } { cart_page(count) }
+```
+
+## Languages
+
+Ichor knows the plural forms and number formats of 213 languages and their regions. They come from version 48.2.0 of
+[Unicode CLDR](https://cldr.unicode.org), under the [Unicode licence](ichor/UNICODE-LICENSE.txt). To update
+them, unpack a newer `cldr-core` and `cldr-numbers-full` from npm:
+
+```sh
+for package in cldr-core cldr-numbers-full; do
+  mkdir -p cldr-data/$package
+  curl -L https://registry.npmjs.org/$package/-/$package-48.2.0.tgz | tar xz --strip-components=1 -C cldr-data/$package
+done
+blood run cldr -- cldr-data > cldr-data/table.blood && mv cldr-data/table.blood ichor/cldr.gen.blood
 ```
 
 ## Tests

@@ -1,0 +1,42 @@
+namespace cldr
+
+test "a plural condition becomes Blood code for whole numbers" {
+    let examples = [
+        ("n = 1", "n == 1")
+        ("i = 1 and v = 0", "n == 1")
+        ("i = 0,1", "(n == 0 || n == 1)")
+        ("n % 10 = 2..4 and n % 100 != 12..14", "n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14)")
+        ("v = 0 and i % 10 = 1 or f % 10 = 1", "n % 10 == 1")
+        ("e = 0 and i != 0 and i % 1000000 = 0 and v = 0 or e != 0..5", "!(n == 0) && n % 1000000 == 0")
+    ]
+    for (condition, code) in examples {
+        assert write_condition(condition) == code
+    }
+}
+
+test "a language has the plural forms that whole numbers use" {
+    let conditions: Map<str, str> = std.json.decode(r#"{
+        "pluralRule-count-one": "i = 1 and v = 0 @integer 1",
+        "pluralRule-count-few": "i = 2..4 and v = 0 @integer 2~4",
+        "pluralRule-count-many": "v != 0   @decimal 0.0~1.5",
+        "pluralRule-count-other": " @integer 0, 5~19, 100"
+    }"#)?
+    let czech = write_rule(conditions)
+    assert czech.forms == ".One | .Few | .Other"
+    assert czech.category == "if n == 1 { .One } else if n >= 2 && n <= 4 { .Few } else { .Other }"
+}
+
+test "a number format has a separator, a group size and the digits it takes to start grouping" {
+    let indian = Numbers {
+        min_digits_before_group: "1"
+        symbols: Symbols { group: "," }
+        formats: Formats { standard: "#,##,##0.###" }
+    }
+    let polish = Numbers {
+        min_digits_before_group: "2"
+        symbols: Symbols { group: "\u{a0}" }
+        formats: Formats { standard: "#,##0.###" }
+    }
+    assert indian.write() == r"NumberFormat { separator: std.text.Char('\u{2c}'), group_size: 2, min_digits: 4 }"
+    assert polish.write() == r"NumberFormat { separator: std.text.Char('\u{a0}'), group_size: 3, min_digits: 5 }"
+}

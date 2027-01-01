@@ -1,25 +1,32 @@
 namespace generator
 
-priv fn read_msg(text: str, default_group: str) -> Vec<Entry> fails { Unreadable } {
-    let entries: Vec<Entry> = []
-    let outer: Option<u64> = .None
+fn read_msg(text: str) -> Vec<(str, str)> fails { GeneratorError } {
+    let texts: Vec<(str, str)> = []
     let section = ""
-    for line in text.lines() {
-        let words = line.trim()
-        if words.is_empty() { continue }
-        let own = line.len() - line.trim_start().len()
-        let indent = outer ?? own
-        outer = .Some(indent)
-        if own > indent {
-            if entries.is_empty() { fail Unreadable { why: "`$words` belongs to no message" } }
-            entries[entries.len() - 1].text.push("\n$words")
-        } else if words.starts_with("[") && words.ends_with("]") {
-            section = "${words[1..words.len() - 1]}."
-        } else if !(words.starts_with("#") || words.starts_with("@") || words == "---") {
-            let pair = words.split_once("=") ?? fail Unreadable { why: "`$words` is not `key = message`" }
-            let key = "$section${pair.before.trim()}"
-            let path = (if key.contains(".") { key.clone() } else { "$default_group.$key" }).rsplit_once(".") ?? continue
-            entries.push(Entry { key, group: variant_name(path.before), variant: variant_name(path.after), text: pair.after.trim() })
+    for entry in join_indented(text.lines())? {
+        let heading: Option<str> = try { entry.strip_prefix("[")?.strip_suffix("]")? }
+        let is_comment = entry == "---" || entry.starts_with("#") || entry.starts_with("@")
+        match heading {
+            .Some(name) => section = "$name."
+            .None if is_comment => continue
+            .None => {
+                let pair = entry.split_once("=") ?? fail .InvalidLine { line: entry.clone() }
+                texts.push(("$section${pair.before.trim()}", pair.after.trim()))
+            }
+        }
+    }
+    texts
+}
+
+fn join_indented(lines: Vec<str>) -> Vec<str> fails { GeneratorError } {
+    let entries: Vec<str> = []
+    for line in lines.filter({ line => !line.trim().is_empty() }) {
+        let content = line.trim()
+        if line.starts_with(" ") || line.starts_with("\t") {
+            let start = entries.try_pop() ?? fail .InvalidLine { line: content }
+            entries.push("$start\n$content")
+        } else {
+            entries.push(content)
         }
     }
     entries

@@ -1,0 +1,143 @@
+namespace generator
+
+struct Reader { rest: str, rules: ichor.LocaleRules, message: Message }
+
+fn read_message(text: str, rules: ichor.LocaleRules) -> Message fails { GeneratorError } {
+    let is_plain = !text.starts_with(".") && !text.starts_with("{{")
+    let message = Message { values: std.BTreeMap.new(), selectors: [], forms: [] }
+    let reader = Reader { rest: text.clone(), rules, message }
+    while reader.takes(".input") {
+        reader.skip_space()
+        let _ = reader.read_value()?
+        reader.skip_space()
+    }
+    if reader.takes(".match") {
+        reader.read_match()?
+    } else if is_plain {
+        reader.read_form([])?
+    } else {
+        reader.read_quoted_form([])?
+    }
+    if reader.sees("}") { fail .UnescapedCharacter }
+    if !reader.is_done() { fail reader.expected("the end") }
+    reader.message
+}
+
+fn Reader.read_match(mut reader: Reader) fails { GeneratorError } {
+    reader.skip_space()
+    while reader.sees("$$") || reader.message.selectors.is_empty() {
+        let name = reader.read_variable()?
+        let _ = reader.message.values.replace(name.clone(), .Some(reader.message.type_of(name)))
+        reader.message.selectors.push(name)
+    }
+    while !reader.is_done() {
+        let keys: Vec<Key> = []
+        for name in reader.message.selectors.clone() {
+            keys.push(reader.read_key(reader.message.type_of(name))?)
+        }
+        if reader.message.has_form(keys) { fail .DuplicateKeys }
+        reader.read_quoted_form(keys)?
+    }
+    if !reader.message.has_fallback() { fail .MissingFallback }
+}
+
+fn Reader.read_key(mut reader: Reader, ty: ValueType) -> Key fails { GeneratorError } {
+    let key = reader.read_word("a key")?
+    if key == "*" { return .Any }
+    match ty {
+        .Text => .Text(key)
+        .Own(_) => .Variant(type_name(key)?)
+        .Integer => {
+            let number: Option<i64> = try { std.text.parse_i64(key)? }
+            match (number, ichor.Category.from_name(key)) {
+                (.Some(number), _) => .Number(number)
+                (.None, .Some(category)) if reader.rules.has_category(category) => .Plural(category)
+                _ => fail .InvalidNumberKey { key }
+            }
+        }
+    }
+}
+
+fn Reader.read_quoted_form(mut reader: Reader, move keys: Vec<Key>) fails { GeneratorError } {
+    reader.expect("{{")?
+    reader.read_form(keys)?
+    reader.expect("}}")?
+    reader.skip_space()
+}
+
+fn Reader.read_form(mut reader: Reader, move keys: Vec<Key>) fails { GeneratorError } {
+    let pieces: Vec<Piece> = []
+    while !reader.is_done() && !reader.sees("}") {
+        pieces.push(if reader.sees("{") { .Value(reader.read_value()?) } else { .Text(reader.read_text()?) })
+    }
+    reader.message.forms.push(Form { keys, pieces })
+}
+
+fn Reader.read_text(mut reader: Reader) -> str fails { GeneratorError } {
+    let text = reader.take_until(r"{}\")
+    while reader.takes(r"\") {
+        let character = ["\\", "{", "}", "|"].find({ mark => reader.sees(mark) }) ?? fail .UnescapedCharacter
+        reader.expect(character)?
+        text.push(character)
+        text.push(reader.take_until(r"{}\"))
+    }
+    text
+}
+
+fn Reader.read_value(mut reader: Reader) -> str fails { GeneratorError } {
+    reader.expect("{")?
+    reader.skip_space()
+    let name = reader.read_variable()?
+    reader.expect("}")?
+    name
+}
+
+fn Reader.read_variable(mut reader: Reader) -> str fails { GeneratorError } {
+    reader.expect("$$")?
+    let name = reader.read_word("a name")?
+    if !is_name(name) { fail .InvalidName { name } }
+    let known = reader.message.values.get_cloned(name) ?? .None
+    if reader.takes(":") {
+        let ty = ValueType.named(reader.read_word("a type")?)?
+        let first = known.clone() ?? ty.clone()
+        if first != ty { fail .ConflictingTypes { value: name, first, second: ty } }
+        known = .Some(ty)
+    }
+    let _ = reader.message.values.replace(name.clone(), known)
+    name
+}
+
+fn Reader.read_word(mut reader: Reader, expected: str) -> str fails { GeneratorError } {
+    let word = reader.take_until(" \t\r\n{}$$:|\\")
+    if word.is_empty() { fail reader.expected(expected) }
+    reader.skip_space()
+    word
+}
+
+fn Reader.is_done(reader: Reader) -> bool { reader.rest.is_empty() }
+
+fn Reader.sees(reader: Reader, mark: str) -> bool { reader.rest.starts_with(mark) }
+
+fn Reader.takes(mut reader: Reader, mark: str) -> bool {
+    let rest = reader.rest.strip_prefix(mark) ?? return false
+    reader.rest = rest
+    true
+}
+
+fn Reader.take_until(mut reader: Reader, marks: str) -> str {
+    let ends = std.bytes.of_str(marks)
+    let end = std.text.skip_bytes(reader.rest, 0, { byte => !ends.contains(byte) })
+    let taken = reader.rest[..end].clone()
+    reader.rest = reader.rest[end..].clone()
+    taken
+}
+
+fn Reader.skip_space(mut reader: Reader) { reader.rest = reader.rest.trim_start() }
+
+fn Reader.expect(mut reader: Reader, mark: str) fails { GeneratorError } {
+    if !reader.takes(mark) { fail reader.expected("`$mark`") }
+}
+
+fn Reader.expected(reader: Reader, expected: str) -> GeneratorError {
+    .UnexpectedText { expected: expected.clone(), found: reader.rest.clone() }
+}

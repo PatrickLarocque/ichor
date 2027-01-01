@@ -1,0 +1,42 @@
+namespace generator
+
+@derive(Eq)
+enum ValueType { Text, Integer, Own(str) }
+
+@derive(Eq, Ord)
+enum Key { Number(i64), Text(str), Variant(str), Plural(ichor.Category), Any }
+
+@derive(Eq)
+enum Piece { Text(str), Value(str) }
+
+struct Form { keys: Vec<Key>, pieces: Vec<Piece> }
+
+struct Message { values: std.BTreeMap<str, Option<ValueType>>, selectors: Vec<str>, forms: Vec<Form> }
+
+fn Message.type_of(message: Message, value: str) -> ValueType {
+    (message.values.get_cloned(value) ?? .None) ?? .Text
+}
+
+fn Message.has_form(message: Message, keys: Vec<Key>) -> bool { message.forms.any({ form => form.keys == keys }) }
+
+// Blood checks that every variant has a text. For numbers and texts, only a `*` can cover the rest.
+fn Message.has_fallback(message: Message) -> bool {
+    let has_general = message.has_form([Key.Any for _ in message.selectors])
+    let has_one_per_variant = message.forms.all({ form =>
+        message.has_form([if key is .Variant(_) { key.clone() } else { Key.Any } for key in form.keys])
+    })
+    has_general || has_one_per_variant && !message.forms.is_empty()
+}
+
+fn ValueType.named(name: str) -> ValueType fails { GeneratorError } {
+    match name {
+        "string" => .Text
+        "integer" => .Integer
+        _ if name.contains(".") => .Own(name.clone())
+        _ => fail .UnknownType { name: name.clone() }
+    }
+}
+
+fn ValueType.code(ty: ValueType) -> str {
+    match ty { .Text => "str", .Integer => "i64", .Own(name) => name.clone() }
+}

@@ -94,7 +94,8 @@ provide { Internationalization.WithTexts(locales.texts()) } { cart_page(count) }
 ## Languages
 
 Ichor knows the plural forms and number formats of 213 languages and their regions. They come from version 48.2.0 of
-[Unicode CLDR](https://cldr.unicode.org). To update them, unpack a newer `cldr-core` and `cldr-numbers-full` from npm:
+[Unicode CLDR](https://cldr.unicode.org), under the [Unicode licence](ichor/UNICODE-LICENSE.txt). To update
+them, unpack a newer `cldr-core` and `cldr-numbers-full` from npm:
 
 ```sh
 for package in cldr-core cldr-numbers-full; do

@@ -1,5 +1,8 @@
 namespace ichor
 
+@derive(Copy, Eq, Ord, std.Enum)
+pub enum Category { Zero, One, Two, Few, Many, Other }
+
 @derive(Copy, Eq)
 pub struct LocaleRules {
     pub plurals: PluralRule
@@ -7,7 +10,7 @@ pub struct LocaleRules {
 }
 
 pub const DEFAULT_RULES: LocaleRules = LocaleRules {
-    plurals: .Japanese
+    plurals: .Bm
     numbers: NumberFormat { separator: std.text.Char(','), group_size: 3, min_digits: 4 }
 }
 

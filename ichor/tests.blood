@@ -104,26 +104,3 @@ test "plural forms and numbers follow the language and its region" {
         assert rules.integer(number) == text
     }
 }
-
-@derive(std.Json)
-struct IcuExamples {
-    plurals: std.Map<str, std.Map<str, Vec<i64>>>
-    numbers: std.Map<str, Vec<str>>
-}
-
-test "every plural rule and number format agrees with ICU" {
-    provide { std.sys.Host } {
-        let folder = if std.sys.Fs.exists("ichor")? { "ichor" } else { "." }
-        let icu: IcuExamples = std.json.decode(std.sys.Fs.read_text("$folder/icu.json")?)?
-        for (tag, forms) in icu.plurals.entries() {
-            for category in Category.values() {
-                let counts = forms.get_cloned(category.name()) ?? []
-                assert rules_for(tag).has_category(category) == !counts.is_empty()
-                assert counts.all({ count => rules_for(tag).category(count) == category })
-            }
-        }
-        for (tag, numbers) in icu.numbers.entries() {
-            assert numbers == [rules_for(tag).integer(number) for number in [1i64, 123, 1234, 12345, 1234567]]
-        }
-    }
-}

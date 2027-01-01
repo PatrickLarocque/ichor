@@ -91,6 +91,11 @@ locales.load(received)
 provide { Internationalization.WithTexts(locales.texts()) } { cart_page(count) }
 ```
 
+## Languages
+
+Ichor knows the plural forms and number formats of 174 languages and their regions. `node ichor/icu.mjs` updates them from
+the ICU data in Node.
+
 ## Tests
 
 Run `blood test`. [`examples`](examples) has a program for each format.

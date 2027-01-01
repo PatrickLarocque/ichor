@@ -40,7 +40,9 @@ fn write_folder(
         let path = std.path.join(folder, file)
         match std.path.extension(file) ?? "" {
             "msg" | "json" => sources.push(Source.new(file, std.sys.Fs.read_text(path)?))
-            "blood" if file != GENERATED_FILE && namespace_name.is_none() => namespace_name = find_namespace(std.sys.Fs.read_text(path)?)
+            "blood" if file != GENERATED_FILE && namespace_name.is_none() => {
+                namespace_name = find_namespace(std.sys.Fs.read_text(path)?)
+            }
             _ => continue
         }
     }
@@ -61,5 +63,5 @@ fn write_folder(
 
 fn find_namespace(code: str) -> Option<str> {
     let line = code.lines().find({ line => line.starts_with("namespace ") }) ?? return .None
-    .Some(line.replace("namespace ", "").trim())
+    try { line.strip_prefix("namespace ")?.trim() }
 }

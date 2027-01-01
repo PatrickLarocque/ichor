@@ -81,3 +81,49 @@ test "a written number keeps its digits" {
         written.replace(",", "").replace(".", "") == "$number"
     }
 }
+
+test "plural forms and numbers follow the language and its region" {
+    let examples: [(str, i64, Category, str); 13] = [
+        ("en", 1, .One, "1")
+        ("en", 1234567, .Other, "1,234,567")
+        ("pl", 22, .Few, "22")
+        ("pl", 1234, .Few, "1234")
+        ("pl", 12345, .Many, "12\u{a0}345")
+        ("ar", 2, .Two, "2")
+        ("en-IN", 1234567, .Other, "12,34,567")
+        ("es", 1234, .Other, "1234")
+        ("es-MX", 1234, .Other, "1,234")
+        ("fr", 0, .One, "0")
+        ("fr-CA", 12345, .Other, "12\u{a0}345")
+        ("de-CH", 1234, .Other, "1'234")
+        ("pt-PT", 0, .Other, "0")
+    ]
+    for (tag, number, category, text) in examples {
+        let rules = rules_for(tag)
+        assert rules.category(number) == category
+        assert rules.integer(number) == text
+    }
+}
+
+@derive(std.Json)
+struct IcuExamples {
+    plurals: std.Map<str, std.Map<str, Vec<i64>>>
+    numbers: std.Map<str, Vec<str>>
+}
+
+test "every plural rule and number format agrees with ICU" {
+    provide { std.sys.Host } {
+        let folder = if std.sys.Fs.exists("ichor")? { "ichor" } else { "." }
+        let icu: IcuExamples = std.json.decode(std.sys.Fs.read_text("$folder/icu.json")?)?
+        for (tag, forms) in icu.plurals.entries() {
+            for category in Category.values() {
+                let counts = forms.get_cloned(category.name()) ?? []
+                assert rules_for(tag).has_category(category) == !counts.is_empty()
+                assert counts.all({ count => rules_for(tag).category(count) == category })
+            }
+        }
+        for (tag, numbers) in icu.numbers.entries() {
+            assert numbers == [rules_for(tag).integer(number) for number in [1i64, 123, 1234, 12345, 1234567]]
+        }
+    }
+}

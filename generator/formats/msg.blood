@@ -3,7 +3,7 @@ namespace generator
 fn read_msg(text: str) -> Vec<(str, str)> fails { GeneratorError } {
     let texts: Vec<(str, str)> = []
     let section = ""
-    for entry in join_indented(text.lines()) {
+    for entry in join_indented(text.lines())? {
         let heading: Option<str> = try { entry.strip_prefix("[")?.strip_suffix("]")? }
         let is_comment = entry == "---" || entry.starts_with("#") || entry.starts_with("@")
         match heading {
@@ -18,12 +18,16 @@ fn read_msg(text: str) -> Vec<(str, str)> fails { GeneratorError } {
     texts
 }
 
-fn join_indented(lines: Vec<str>) -> Vec<str> {
+fn join_indented(lines: Vec<str>) -> Vec<str> fails { GeneratorError } {
     let entries: Vec<str> = []
     for line in lines.filter({ line => !line.trim().is_empty() }) {
-        let is_indented = line.starts_with(" ") || line.starts_with("\t")
-        let start = if is_indented { entries.try_pop() ?? "" } else { "" }
-        entries.push("$start\n$line".trim())
+        let content = line.trim()
+        if line.starts_with(" ") || line.starts_with("\t") {
+            let start = entries.try_pop() ?? fail .InvalidLine { line: content }
+            entries.push("$start\n$content")
+        } else {
+            entries.push(content)
+        }
     }
     entries
 }

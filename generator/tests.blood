@@ -79,6 +79,11 @@ test "json and msg files make the same code" {
     assert code.replace("en.msg", "en.json") == code_or_error([source("en.json", json)])
 }
 
+test "an indented line continues the message above it" {
+    assert read_msg("title = Your\n    cart\nbye = Bye")? == [("title", "Your\ncart"), ("bye", "Bye")]
+    assert code_or_error([source("en.msg", "  title = Cart\n  bye = Bye")]).contains("is not `key = message`")
+}
+
 test "the order of the texts does not matter" {
     let sorted = code_or_error([source("en.msg", r"m = .match $n :integer 0 {{a}} 7 {{b}} one {{c}} * {{d}}")])
     let mixed = code_or_error([source("en.msg", r"m = .match $n :integer * {{d}} one {{c}} 7 {{b}} 0 {{a}}")])

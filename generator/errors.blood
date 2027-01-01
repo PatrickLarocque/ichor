@@ -28,8 +28,8 @@ fn GeneratorError.message(error: GeneratorError) -> str {
         .InMessage { key, error: inner } => "`$key`: ${inner.view().message()}"
         .MissingNamespace => "the folder needs a Blood file of your own, which says the `namespace`"
         .MissingFiles => "the folder has no `.msg` or `.json` files"
-        .UnknownLanguage { tag } => "Ichor does not know the language `$tag`: add it to `ichor/rules.blood`"
-        .InvalidName { name } => "`$name` is not a name: start with a letter, then use letters from a to z, digits and `_`"
+        .UnknownLanguage { tag } => "Ichor does not know the language `$tag`"
+        .InvalidName { name } => "`$name` is not a name: start with a letter from a to z, then use letters, digits and `_`"
         .DuplicateMessage { key } => "there are two messages `$key`"
         .MissingMessage { message, tag, other_tag } => "`$tag` does not have `$message`, which `$other_tag` has"
         .InvalidJson { reason } => reason.clone()

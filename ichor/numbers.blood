@@ -1,45 +1,24 @@
 namespace ichor
 
+// The last three digits are a group of their own. The digits before them come in groups of `group_size`.
 @derive(Copy, Eq)
 pub struct NumberFormat {
-    pub separator: Separator
-    pub grouping: Grouping
+    pub separator: std.text.Char
+    pub group_size: u64
+    pub min_digits: u64
 }
 
-@derive(Copy, Eq)
-pub enum Separator { Comma, Dot, Space, NarrowSpace, Apostrophe }
-
-@derive(Copy, Eq)
-pub enum Grouping { Thousands, ThousandsFromFiveDigits, Indian }
-
 pub fn LocaleRules.integer(rules: LocaleRules, number: i64) -> str {
-    let NumberFormat { separator, grouping } = rules.numbers
+    let NumberFormat { separator, group_size, min_digits } = rules.numbers
     let text = if number < 0 { "-" } else { "" }
     let digits = std.text.show(number.unsigned_abs())
     let digits_left = digits.len()
     for digit in digits.chars() {
         let is_first = digits_left == digits.len()
-        if !is_first && grouping.separates(digits_left, digits.len()) { text.push(separator.text()) }
+        let starts_group = digits_left >= 3 && (digits_left - 3) % group_size == 0
+        if starts_group && !is_first && digits.len() >= min_digits { text.push_char(separator) }
         text.push_char(digit)
         digits_left -= 1
     }
     text
-}
-
-priv fn Grouping.separates(grouping: Grouping, digits_left: u64, digit_count: u64) -> bool {
-    match grouping {
-        .Thousands => digits_left % 3 == 0
-        .ThousandsFromFiveDigits => digits_left % 3 == 0 && digit_count >= 5
-        .Indian => digits_left == 3 || digits_left > 3 && digits_left % 2 == 1
-    }
-}
-
-priv fn Separator.text(separator: Separator) -> str {
-    match separator {
-        .Comma => ","
-        .Dot => "."
-        .Space => "\u{a0}"
-        .NarrowSpace => "\u{202f}"
-        .Apostrophe => "'"
-    }
 }

@@ -9,12 +9,10 @@ pub struct LocaleRules {
     pub numbers: NumberFormat
 }
 
-pub const DEFAULT_RULES: LocaleRules = LocaleRules {
-    plurals: .Bm
-    numbers: NumberFormat { separator: std.text.Char(','), group_size: 3, min_digits: 4 }
+pub fn rules_for(tag: str) -> LocaleRules {
+    let assert .Some(rules) = find_rules(tag)
+    rules
 }
-
-pub fn rules_for(tag: str) -> LocaleRules { find_rules(tag) ?? DEFAULT_RULES }
 
 pub fn find_rules(tag: str) -> Option<LocaleRules> {
     let LocaleTag { language, territory, .. } = LocaleTag.parse(tag)

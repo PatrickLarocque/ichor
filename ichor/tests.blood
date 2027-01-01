@@ -104,3 +104,14 @@ test "plural forms and numbers follow the language and its region" {
         assert rules.integer(number) == text
     }
 }
+
+test "a language has exactly the plural forms that its numbers use" {
+    for plurals in PluralRule.values() {
+        let rules = LocaleRules { plurals, ..rules_for("en") }
+        let used = [rules.category(number) for number in 0i64..200]
+        used.push(rules.category(1000000))
+        for category in Category.values() {
+            assert rules.has_category(category) == used.contains(category)
+        }
+    }
+}
